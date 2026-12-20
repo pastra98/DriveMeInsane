@@ -1,7 +1,7 @@
 class_name AllGasNoBrakes
 extends Node2D
 
-onready var car = $"../../.."
+@onready var car = $"../../.."
 
 var required_insanity: int
 
@@ -12,7 +12,7 @@ func _init(insanity_req: int):
     name = "AllGasNoBrakes"
 
 
-func _on_new_insanity(new_insanity: int, _reason: String):
+func _on_new_insanity(new_insanity: float, _reason: String):
     if new_insanity >= required_insanity:
         car.all_gas_no_brakes = true
     else:

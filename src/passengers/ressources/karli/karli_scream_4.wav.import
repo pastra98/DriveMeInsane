@@ -1,13 +1,14 @@
 [remap]
 
 importer="wav"
-type="AudioStreamSample"
-path="res://.import/karli_scream_4.wav-7c9041252b894c8a3097da61528b66a3.sample"
+type="AudioStreamWAV"
+uid="uid://tux3ebh4gval"
+path="res://.godot/imported/karli_scream_4.wav-7c9041252b894c8a3097da61528b66a3.sample"
 
 [deps]
 
 source_file="res://passengers/ressources/karli/karli_scream_4.wav"
-dest_files=[ "res://.import/karli_scream_4.wav-7c9041252b894c8a3097da61528b66a3.sample" ]
+dest_files=["res://.godot/imported/karli_scream_4.wav-7c9041252b894c8a3097da61528b66a3.sample"]
 
 [params]
 

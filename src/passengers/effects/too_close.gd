@@ -2,7 +2,7 @@ class_name TooCloseSensibility
 extends Area2D
 
 signal change_insanity(amt, reason, is_broadcast)
-onready var player = $"/root/Main/Level".player
+@onready var player = $"/root/Main/Level".player
 
 var too_fast: int
 var coll_size_mult: float
@@ -17,14 +17,14 @@ func _init(speed_tol: int, coll_s_mult: float, insanity_eff: float, cooldown_tim
     too_fast = speed_tol
     coll_size_mult = coll_s_mult
     insanity_effect = insanity_eff
-    connect("body_entered", self, "_on_body_entered")
+    connect("body_entered", Callable(self, "_on_body_entered"))
     cooldown = cooldown_time
     name = "TooClose"
 
 func _ready():
     # if the collider needs to be visualized, this can be enabled in the debug menu
     var capsule_shape = CapsuleShape2D.new()
-    capsule_shape.height = 20 * coll_size_mult
+    capsule_shape.height = 40 * coll_size_mult
     capsule_shape.radius = 10 * coll_size_mult
     collider = CollisionShape2D.new()
     collider.shape = capsule_shape

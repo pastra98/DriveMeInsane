@@ -1,2 +1,21 @@
-src/.import
-src/addons
+# Godot 3 & 4 generated cache / import artifacts
+src/.import/
+src/.godot/
+.godot/
+
+# Plugins / addons (e.g. godot_ai MCP plugin)
+src/addons/
+
+# Editor / IDE local settings
+.vscode/
+src/.vscode/
+
+# Godot Mono / build / OS junk
+.mono/
+data_*/
+mono_crash.*.json
+*.translation
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

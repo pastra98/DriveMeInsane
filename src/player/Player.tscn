@@ -1,9 +1,9 @@
 [gd_scene load_steps=28 format=2]
 
 [ext_resource path="res://player/player.gd" type="Script" id=1]
-[ext_resource path="res://player/car_one_white.png" type="Texture" id=2]
+[ext_resource path="res://player/car_one_white.png" type="Texture2D" id=2]
 [ext_resource path="res://player/car.gd" type="Script" id=3]
-[ext_resource path="res://player/explosion.png" type="Texture" id=4]
+[ext_resource path="res://player/explosion.png" type="Texture2D" id=4]
 [ext_resource path="res://audio/sounds/engine_idling_trimmed.wav" type="AudioStream" id=5]
 [ext_resource path="res://audio/crashes/collision_light_1.wav" type="AudioStream" id=6]
 [ext_resource path="res://audio/crashes/collision_light_3.wav" type="AudioStream" id=7]
@@ -17,12 +17,12 @@ _data = [ Vector2( 0, 0.652273 ), 0.0, -0.0553515, 0, 0, Vector2( 0.504951, 0.99
 
 [sub_resource type="Gradient" id=30]
 interpolation_mode = 2
-offsets = PoolRealArray( 0.0167598, 0.988827 )
-colors = PoolColorArray( 0.562012, 0.562012, 0.562012, 1, 0.82373, 0.65641, 0.65641, 1 )
+offsets = PackedFloat32Array( 0.0167598, 0.988827 )
+colors = PackedColorArray( 0.562012, 0.562012, 0.562012, 1, 0.82373, 0.65641, 0.65641, 1 )
 
 [sub_resource type="CapsuleShape2D" id=14]
 radius = 23.2
-height = 166.8
+height = 213.2
 
 [sub_resource type="AtlasTexture" id=16]
 atlas = ExtResource( 4 )
@@ -74,8 +74,44 @@ region = Rect2( 1056, 0, 96, 96 )
 
 [sub_resource type="SpriteFrames" id=28]
 animations = [ {
-"frames": [ SubResource( 16 ), SubResource( 17 ), SubResource( 18 ), SubResource( 19 ), SubResource( 20 ), SubResource( 21 ), SubResource( 22 ), SubResource( 23 ), SubResource( 24 ), SubResource( 25 ), SubResource( 26 ), SubResource( 27 ) ],
-"loop": true,
+"frames": [ {
+"duration": 1.0,
+"texture": SubResource( 16 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 17 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 18 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 19 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 20 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 21 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 22 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 23 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 24 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 25 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 26 )
+}, {
+"duration": 1.0,
+"texture": SubResource( 27 )
+} ],
+"loop": false,
 "name": "default",
 "speed": 5.0
 } ]
@@ -84,23 +120,23 @@ animations = [ {
 script = ExtResource( 1 )
 
 [node name="Car" type="RigidBody2D" parent="."]
-collision_mask = 2147483648
-contacts_reported = 1
+collision_mask = 1
+max_contacts_reported = 1
 contact_monitor = true
 script = ExtResource( 3 )
 
 [node name="Camera2D" type="Camera2D" parent="Car"]
 rotation = -1.5708
-current = true
-zoom = Vector2( 2, 2 )
+enabled = true
+zoom = Vector2( 0.5, 0.5 )
 
-[node name="Sprite" type="Sprite" parent="Car"]
+[node name="Sprite2D" type="Sprite2D" parent="Car"]
 position = Vector2( 9, 0 )
 rotation = 3.14159
 texture = ExtResource( 2 )
 offset = Vector2( 8, 0 )
 
-[node name="Smoke" type="CPUParticles2D" parent="Car/Sprite"]
+[node name="Smoke" type="CPUParticles2D" parent="Car/Sprite2D"]
 show_behind_parent = true
 position = Vector2( 9.00014, -56 )
 amount = 24
@@ -110,14 +146,15 @@ lifetime_randomness = 0.16
 local_coords = false
 direction = Vector2( 0, -1 )
 gravity = Vector2( 0, 0 )
-initial_velocity = 51.13
-initial_velocity_random = 0.45
-scale_amount = 12.0
-scale_amount_random = 0.57
+initial_velocity_min = 28.12
+initial_velocity_max = 51.13
+scale_amount_min = 5.16
+scale_amount_max = 12.0
 scale_amount_curve = SubResource( 29 )
 color = Color( 0.521569, 0.513726, 0.513726, 1 )
 color_ramp = SubResource( 30 )
-hue_variation_random = 0.59
+hue_variation_min = -0.59
+hue_variation_max = 0.59
 script = ExtResource( 11 )
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Car"]
@@ -125,10 +162,10 @@ position = Vector2( 0.8, -2.8 )
 scale = Vector2( 1, 0.5 )
 shape = SubResource( 14 )
 
-[node name="Explosion" type="AnimatedSprite" parent="Car"]
+[node name="Explosion" type="AnimatedSprite2D" parent="Car"]
 visible = false
 scale = Vector2( 2, 2 )
-frames = SubResource( 28 )
+sprite_frames = SubResource( 28 )
 speed_scale = 2.0
 
 [node name="PassengerManager" type="Node2D" parent="Car"]

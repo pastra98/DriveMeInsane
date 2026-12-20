@@ -19,7 +19,7 @@ func load_level(level_nr):
     for child in get_children():
         child.free() # can't use queue free cause it won't delete b4 loading next lvl
     # TODO: maybe at some point replace match statement with a string format that loads scene - keep level names coherent
-    curr_lvl = load("res://environment/levels/Level%s.tscn" % level_nr).instance()
+    curr_lvl = load("res://environment/levels/Level%s.tscn" % level_nr).instantiate()
     add_child(curr_lvl)
     curr_lvl.prepare_level(unlocked_passengers)
 

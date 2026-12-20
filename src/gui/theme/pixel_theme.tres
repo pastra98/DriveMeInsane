@@ -1,6 +1,6 @@
 [gd_resource type="Theme" load_steps=12 format=2]
 
-[ext_resource path="res://gui/fonts/pixellari_24.tres" type="DynamicFont" id=1]
+[ext_resource path="res://gui/fonts/Pixellari.ttf" type="FontFile" id=1]
 [ext_resource path="res://gui/theme/styleboxes/blue_button.tres" type="StyleBox" id=2]
 [ext_resource path="res://gui/theme/styleboxes/black_white_border.tres" type="StyleBox" id=3]
 [ext_resource path="res://gui/theme/styleboxes/grabber_highlight.tres" type="StyleBox" id=4]
@@ -8,7 +8,7 @@
 [ext_resource path="res://gui/theme/styleboxes/stylebox_disabled_button.tres" type="StyleBox" id=6]
 [ext_resource path="res://gui/theme/styleboxes/grey_white_border.tres" type="StyleBox" id=7]
 [ext_resource path="res://gui/theme/styleboxes/popup.tres" type="StyleBox" id=8]
-[ext_resource path="res://gui/theme/nothing.png" type="Texture" id=9]
+[ext_resource path="res://gui/theme/nothing.png" type="Texture2D" id=9]
 
 [sub_resource type="StyleBoxFlat" id=1]
 bg_color = Color( 0.164706, 0.305882, 0.27451, 1 )
@@ -35,6 +35,7 @@ corner_radius_bottom_left = 3
 
 [resource]
 default_font = ExtResource( 1 )
+default_font_size = 24
 Button/styles/disabled = ExtResource( 6 )
 Button/styles/hover = SubResource( 1 )
 Button/styles/normal = ExtResource( 2 )
@@ -50,12 +51,12 @@ HScrollBar/styles/grabber_highlight = ExtResource( 4 )
 HScrollBar/styles/grabber_pressed = ExtResource( 4 )
 HScrollBar/styles/scroll = ExtResource( 5 )
 Panel/styles/panel = ExtResource( 7 )
-PopupDialog/styles/panel = ExtResource( 8 )
+Popup/styles/panel = ExtResource( 8 )
 PopupPanel/styles/panel = ExtResource( 8 )
 VScrollBar/styles/grabber = ExtResource( 3 )
 VScrollBar/styles/grabber_highlight = ExtResource( 4 )
 VScrollBar/styles/grabber_pressed = ExtResource( 4 )
 VScrollBar/styles/scroll = SubResource( 3 )
-WindowDialog/icons/close = ExtResource( 9 )
-WindowDialog/icons/close_highlight = ExtResource( 9 )
-WindowDialog/styles/panel = ExtResource( 8 )
+Window/icons/close = ExtResource( 9 )
+Window/icons/close_highlight = ExtResource( 9 )
+Window/styles/panel = ExtResource( 8 )
