@@ -16,8 +16,8 @@ const ENGINE_MIN_GAIN = 0.25
 const ENGINE_MAX_GAIN = 1.0
 const TIRE_MIN_GAIN = 0.2
 const TIRE_MAX_GAIN = 0.75
-const CRASH_MIN_GAIN = 0.15
-const CRASH_MAX_GAIN = 1.0
+const CRASH_MIN_GAIN = 0.35
+const CRASH_MAX_GAIN = 1.6
 
 var acceleration = 0
 var all_gas_no_brakes = false

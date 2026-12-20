@@ -113,16 +113,16 @@ After the Godot 4.8 upgrade, we audited every `.wav` file's peak and active RMS 
 - **Audio bus layout (`src/default_bus_layout.tres`, registered in `src/project.godot`):**
   - `Master` (`0.0 dB`): added `AudioEffectLimiter` (`ceiling_db = -1.0`, `threshold_db = -1.0`, `soft_clip_db = 2.0`).
   - `Music` (`-10.0 dB`): preserves the friend's relative music mix cleanly around `-18.6` / `-25.6 dBFS` RMS.
-  - `Voices` (`+12.0 dB`): lifts all 24-bit character screams & farts together as one untouched group (`max peak ~ -2.4 dBFS`).
+  - `Voices` (`+15.0 dB`): lifts all 24-bit character screams & farts together as one untouched group (bumped +3 dB from initial +12 dB after listening test).
   - `SFX` (`+6.0 dB`): lifts all 24-bit SFX cleanly at `0.0 dB` per-player gain.
   - `Vehicle` (`-12.0 dB`): tames the unmixed 16-bit engine, tires, and crash sounds so they sit comfortably under voices & music on any headphones.
 - **Per-player & script cleanup (leaving friend's mixes at `0.0 dB`):**
-  - `MusicPlayer.tscn` / `music_player.gd`: routed to `Music` / `SFX`, removed `base_volume` overrides, and switched fade tweens to `volume_linear` (`0.0 <-> 1.0`).
+  - `MusicPlayer.tscn` / `music_player.gd`: routed to `Music` / `SFX`, bumped `ButtonSound` to `+4.0 dB`, removed `base_volume` overrides, and switched fade tweens to `volume_linear` (`0.0 <-> 1.0`).
   - `level.gd`: routed `LevelSound` to `SFX`, reset `FX_LevelStart.wav` and `success.wav` to `0.0 dB`, and set hot stock `fail_trombone.wav` to `-4.0 dB`.
   - `GameHUD.tscn`: routed `Beep` to `SFX` at `0.0 dB`.
   - `GameOver.tscn`: routed `StarSound` to `SFX` at `-12.0 dB` to tame the hot stock `star.wav`.
   - `passenger.gd` / `relaxation_fart.gd`: routed `SoundPlayer` to `Voices` and removed `-10 dB` / `-20 dB` overrides so screams and farts keep their engineered mix.
-  - `Player.tscn` / `car.gd`: routed `Engine`, `Tires`, and `Crash1..3` to `Vehicle`; replaced linear `volume_db` math with `volume_linear` driven by `lerpf()` over normalized `speed_ratio` / `impact` (`ENGINE_MIN_GAIN = 0.25..1.0`, `TIRE_MIN_GAIN = 0.2..0.75`, `CRASH_MIN_GAIN = 0.15..1.0`).
+  - `Player.tscn` / `car.gd`: routed `Engine`, `Tires`, and `Crash1..3` to `Vehicle`; replaced linear `volume_db` math with `volume_linear` driven by `lerpf()` over normalized `speed_ratio` / `impact` (`ENGINE_MIN_GAIN = 0.25..1.0`, `TIRE_MIN_GAIN = 0.2..0.75`, `CRASH_MIN_GAIN = 0.35..1.6`).
 
 ### Audio Validation (`godot-ai` MCP)
 - Verified all 5 buses + `AudioEffectLimiter` via `audio_manage(op="bus_list")`.
