@@ -4,6 +4,15 @@
 ceiling_db = -1.0
 threshold_db = -1.0
 
+[sub_resource type="AudioEffectAmplify" id="AudioEffectAmplify_j3pel"]
+volume_db = 24.0
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_g28q7"]
+threshold = -12.0
+ratio = 3.0
+gain = 4.0
+release_ms = 150.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("AudioEffectLimiter_j3pel")
 bus/0/effect/0/enabled = true
@@ -17,8 +26,12 @@ bus/2/name = &"Voices"
 bus/2/solo = false
 bus/2/mute = false
 bus/2/bypass_fx = false
-bus/2/volume_db = 15.0
+bus/2/volume_db = 0.0
 bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("AudioEffectAmplify_j3pel")
+bus/2/effect/0/enabled = true
+bus/2/effect/1/effect = SubResource("AudioEffectCompressor_g28q7")
+bus/2/effect/1/enabled = true
 bus/3/name = &"SFX"
 bus/3/solo = false
 bus/3/mute = false

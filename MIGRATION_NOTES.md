@@ -113,7 +113,7 @@ After the Godot 4.8 upgrade, we audited every `.wav` file's peak and active RMS 
 - **Audio bus layout (`src/default_bus_layout.tres`, registered in `src/project.godot`):**
   - `Master` (`0.0 dB`): added `AudioEffectLimiter` (`ceiling_db = -1.0`, `threshold_db = -1.0`, `soft_clip_db = 2.0`).
   - `Music` (`-10.0 dB`): preserves the friend's relative music mix cleanly around `-18.6` / `-25.6 dBFS` RMS.
-  - `Voices` (`+15.0 dB`): lifts all 24-bit character screams & farts together as one untouched group (bumped +3 dB from initial +12 dB after listening test).
+  - `Voices` (`0.0 dB` fader + `AudioEffectAmplify` `+24.0 dB` + `AudioEffectCompressor` `threshold = -12.0 dB`, `ratio = 3.0`, `gain = +4.0 dB`, `attack_us = 20.0`, `release_ms = 150.0`): boosts quiet 24-bit screams (`scream_1` ~`-50.8 dBFS` RMS → ~`-22.8 dBFS`, clearly over music/engine) while taming loud `scream_4` peaks cleanly into Master's `-1.0 dB` limiter.
   - `SFX` (`+6.0 dB`): lifts all 24-bit SFX cleanly at `0.0 dB` per-player gain.
   - `Vehicle` (`-12.0 dB`): tames the unmixed 16-bit engine, tires, and crash sounds so they sit comfortably under voices & music on any headphones.
 - **Per-player & script cleanup (leaving friend's mixes at `0.0 dB`):**
