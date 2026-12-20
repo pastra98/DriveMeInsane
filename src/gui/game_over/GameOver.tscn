@@ -101,6 +101,8 @@ text = "main menu"
 
 [node name="StarSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource( 5 )
+volume_db = -12.0
+bus = &"SFX"
 
 [node name="EndGamePopup" type="AcceptDialog" parent="."]
 title = " "

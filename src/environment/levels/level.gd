@@ -34,7 +34,7 @@ func _ready():
 	# add sound player
 	level_sound = AudioStreamPlayer.new()
 	level_sound.name = "LevelSound"
-	level_sound.volume_db = -50
+	level_sound.bus = &"SFX"
 	add_child(level_sound)
 
 # ---------- BEFORE GAME STARTS ----------
@@ -90,7 +90,7 @@ func start_level(): # probably is going to be triggered by button in picker
 	# delay a bit and then start timer
 	MusicPlayer.playback(false)
 	timer.start(3)
-	level_sound.volume_db = -20
+	level_sound.volume_db = 0.0
 	level_sound.stream = load("res://audio/sounds/FX_LevelStart.wav")
 	level_sound.play()
 
@@ -127,11 +127,11 @@ func level_over(points: int):
 			stars += 1
 	if stars > 0:
 		emit_signal("level_completed", level_nr, points, unlocks_passengers)
-		level_sound.volume_db = 0
+		level_sound.volume_db = 0.0
 		level_sound.stream = load("res://audio/sounds/success.wav")
 		level_sound.play()
 	else:
-		level_sound.volume_db = -30
+		level_sound.volume_db = -4.0
 		level_sound.stream = load("res://audio/sounds/fail_trombone.wav")
 		level_sound.play()
 	GuiManager.show_level_over_gui(level_nr, stars, points)

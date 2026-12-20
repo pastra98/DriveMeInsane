@@ -95,3 +95,42 @@ This document summarizes the migration of **Drive me insane** from Godot 3 to **
 - [x] `GameOver` (`"Lvl failed!"`) and `restart_level()` verified cleanly (Bob remains seated and `Start Level!` enabled on restart)
 - [x] Post-fix smoke run verified clean in game and editor logs (0 runtime errors from the latest run)
 - [ ] Level completion / `PassengerUnlocks` screen (`Martha` + `Juan`) and Level 2 transition — skipped per user request to wrap up the migration without playing through the full level
+
+## Audio Mixing & Bus Architecture Overhaul
+After the Godot 4.8 upgrade, we audited every `.wav` file's peak and active RMS dBFS levels and every `volume_db` assignment across the project.
+
+### Root Causes Found
+1. **Everything slammed to -50..-60 dBFS on a single `Master` bus** (except stock `star.wav`):
+   - Friend's 24-bit music: `main_theme.wav` (`-8.6 dBFS` active RMS) was cut `-50 dB`; `game_theme.wav` (`-15.6 dBFS` active RMS) was cut `-40 dB`.
+   - Friend's 24-bit character screams (`*_scream_1..4.wav`, `-50` to `-27 dBFS` active RMS; highest peak `marvin_scream_4` `-14.4 dBFS`) and `FX_DryFart1/2.wav` (`-39.3 dBFS` active RMS) were already exported with stem headroom, then cut another `-10 dB` / `-20 dB`.
+   - Friend's 24-bit SFX (`FX_MenuClick`, `FX_LevelStart`, `success`, `beep`: `-33.6` to `-22.6 dBFS` active RMS) had inconsistent cuts (`0`, `-20`, `0`, `-30 dB`).
+   - Unmixed 16-bit stock car sounds (`engine_idling_trimmed.wav` `-17.7 dBFS` RMS, `tire_squeal_trimmed.wav` `-14.2 dBFS` RMS, `collision_light_1..3.wav` `-10..-20 dBFS` RMS), `fail_trombone.wav` (`-20.6 dBFS`), and `star.wav` (`-9.3 dBFS` at `0 dB`!) were mixed hot near `0 dBFS`.
+2. **Linear math on logarithmic `volume_db` (antipattern):**
+   - `car.gd` used `min(-80 + _lv_override.length()/2, -50)`, which hit its cap by ~6 kph (leaving the engine flat from 6 to 80 kph), capped `Tires` by ~8 kph, and mapped crash force linearly into `-80..-20 dB`.
+   - `music_player.gd` tweened `volume_db` linearly between `-80` and `base_volume` instead of fading in linear gain space.
+
+### Changes Made
+- **Audio bus layout (`src/default_bus_layout.tres`, registered in `src/project.godot`):**
+  - `Master` (`0.0 dB`): added `AudioEffectLimiter` (`ceiling_db = -1.0`, `threshold_db = -1.0`, `soft_clip_db = 2.0`).
+  - `Music` (`-10.0 dB`): preserves the friend's relative music mix cleanly around `-18.6` / `-25.6 dBFS` RMS.
+  - `Voices` (`+12.0 dB`): lifts all 24-bit character screams & farts together as one untouched group (`max peak ~ -2.4 dBFS`).
+  - `SFX` (`+6.0 dB`): lifts all 24-bit SFX cleanly at `0.0 dB` per-player gain.
+  - `Vehicle` (`-12.0 dB`): tames the unmixed 16-bit engine, tires, and crash sounds so they sit comfortably under voices & music on any headphones.
+- **Per-player & script cleanup (leaving friend's mixes at `0.0 dB`):**
+  - `MusicPlayer.tscn` / `music_player.gd`: routed to `Music` / `SFX`, removed `base_volume` overrides, and switched fade tweens to `volume_linear` (`0.0 <-> 1.0`).
+  - `level.gd`: routed `LevelSound` to `SFX`, reset `FX_LevelStart.wav` and `success.wav` to `0.0 dB`, and set hot stock `fail_trombone.wav` to `-4.0 dB`.
+  - `GameHUD.tscn`: routed `Beep` to `SFX` at `0.0 dB`.
+  - `GameOver.tscn`: routed `StarSound` to `SFX` at `-12.0 dB` to tame the hot stock `star.wav`.
+  - `passenger.gd` / `relaxation_fart.gd`: routed `SoundPlayer` to `Voices` and removed `-10 dB` / `-20 dB` overrides so screams and farts keep their engineered mix.
+  - `Player.tscn` / `car.gd`: routed `Engine`, `Tires`, and `Crash1..3` to `Vehicle`; replaced linear `volume_db` math with `volume_linear` driven by `lerpf()` over normalized `speed_ratio` / `impact` (`ENGINE_MIN_GAIN = 0.25..1.0`, `TIRE_MIN_GAIN = 0.2..0.75`, `CRASH_MIN_GAIN = 0.15..1.0`).
+
+### Audio Validation (`godot-ai` MCP)
+- Verified all 5 buses + `AudioEffectLimiter` via `audio_manage(op="bus_list")`.
+- Launched game (`r3082463-4`) with `helper_live=true` and **0 errors / 0 warnings** in the game log.
+- Live runtime inspection confirmed:
+  - `MusicPlayer`: `bus="Music"`, `volume_db=0.0`, `playing=true`
+  - `ButtonSound`: `bus="SFX"`, `volume_db=0.0`
+  - `Engine`: `bus="Vehicle"`, `playing=true`, `pitch_scale=0.61`, `volume_db=-10.96`
+  - `Tires`: `bus="Vehicle"`, `stream_paused=true`, `volume_db=-11.08`
+  - `Crash1`: `bus="Vehicle"`, `volume_db=-11.76`
+  - `Bob/SoundPlayer`: `bus="Voices"`, `volume_db=0.0`

@@ -27,13 +27,10 @@ func _physics_process(delta):
         # play fart and wait 1 sec b4 emitting broadcast
         get_node("../SoundPlayer").stream = load("res://audio/sounds/FX_DryFart%s.wav" % rng.randi_range(1,2))
         # TODO: make this better, maybe a play sound method in the passenger
-        var prev_vol = get_node("../SoundPlayer").volume_db
-        get_node("../SoundPlayer").volume_db = -20
         get_node("../SoundPlayer").play()
         await get_tree().create_timer(1).timeout
         if not is_inside_tree():
             return
-        get_node("../SoundPlayer").volume_db = prev_vol
         # emit broadcast
         emit_signal("change_insanity", insanity_effect, "Fart!", true)
 

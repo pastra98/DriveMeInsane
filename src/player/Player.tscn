@@ -175,23 +175,26 @@ script = ExtResource( 10 )
 
 [node name="Engine" type="AudioStreamPlayer" parent="Car/Sounds"]
 stream = ExtResource( 5 )
-volume_db = -80.0
 autoplay = true
+bus = &"Vehicle"
 
 [node name="Tires" type="AudioStreamPlayer" parent="Car/Sounds"]
 stream = ExtResource( 9 )
-volume_db = -80.0
 autoplay = true
+bus = &"Vehicle"
 
 [node name="Crashes" type="Node2D" parent="Car/Sounds"]
 
 [node name="Crash1" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
 stream = ExtResource( 6 )
+bus = &"Vehicle"
 
 [node name="Crash2" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
 stream = ExtResource( 8 )
+bus = &"Vehicle"
 
 [node name="Crash3" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
 stream = ExtResource( 7 )
+bus = &"Vehicle"
 
 [connection signal="animation_finished" from="Car/Explosion" to="." method="_on_Explosion_animation_finished"]

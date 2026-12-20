@@ -11,6 +11,14 @@ const BRAKE_POWER = 0.95 # Recommended: 0.99 - Affects how fast you slow down
 const STEERING_TORQUE = 5 # Affects turning speed
 const STEERING_DAMP = 8 # 7 - Affects how fast the torque slows down
 
+# Audio gain ranges (linear 0..1; bus levels set in default_bus_layout.tres)
+const ENGINE_MIN_GAIN = 0.25
+const ENGINE_MAX_GAIN = 1.0
+const TIRE_MIN_GAIN = 0.2
+const TIRE_MAX_GAIN = 0.75
+const CRASH_MIN_GAIN = 0.15
+const CRASH_MAX_GAIN = 1.0
+
 var acceleration = 0
 var all_gas_no_brakes = false
 
@@ -36,6 +44,8 @@ func _ready():
     """
     sound_rng.randomize()
     angular_damp = STEERING_DAMP
+    $"Sounds/Engine".volume_linear = ENGINE_MIN_GAIN
+    $"Sounds/Tires".stream_paused = true
 
 
 func _integrate_forces(state):
@@ -71,9 +81,10 @@ func _integrate_forces(state):
     # If we are sticking to the road and our right velocity is high enough
     # TODO: play some drifting sounds
     var r_vel = get_right_velocity()
+    var speed_ratio = clampf(_lv_override.length() / MAX_FORWARD_VELOCITY, 0.0, 1.0)
     if (_drift_factor == WHEEL_GRIP_STICKY and r_vel.length() > DRIFT_EXTREMUM) or _is_braking:
         _drift_factor = WHEEL_GRIP_SLIPPERY
-        $"Sounds/Tires".volume_db = min(-80 + _lv_override.length()/2, -40)
+        $"Sounds/Tires".volume_linear = lerpf(TIRE_MIN_GAIN, TIRE_MAX_GAIN, speed_ratio)
         $"Sounds/Tires".stream_paused = false
     # If we are sliding on the road
     elif r_vel.length() < DRIFT_ASYMPTOTE:
@@ -104,8 +115,9 @@ func _integrate_forces(state):
     state.linear_velocity = _lv_override
     # engine sounds
     # TODO: shifting, ignition maybe...
-    $"Sounds/Engine".pitch_scale = remap(_lv_override.length(), 0, MAX_FORWARD_VELOCITY, 0.5, 3)
-    $"Sounds/Engine".volume_db = min(-80 + _lv_override.length()/2, -50)
+    var engine_speed_ratio = clampf(_lv_override.length() / MAX_FORWARD_VELOCITY, 0.0, 1.0)
+    $"Sounds/Engine".pitch_scale = lerpf(0.5, 3.0, engine_speed_ratio)
+    $"Sounds/Engine".volume_linear = lerpf(ENGINE_MIN_GAIN, ENGINE_MAX_GAIN, engine_speed_ratio)
     
 
 func get_up_velocity() -> Vector2:
@@ -121,7 +133,8 @@ func get_right_velocity() -> Vector2:
 func play_crash_sound(col_force: float):
     for as_player in $"Sounds/Crashes".get_children():
         if sound_rng.randf() < 0.3 and not as_player.playing:
-            as_player.volume_db = remap(col_force, 0, 7, -80, -20)
+            var impact = clampf(col_force / 7.0, 0.0, 1.0)
+            as_player.volume_linear = lerpf(CRASH_MIN_GAIN, CRASH_MAX_GAIN, impact)
             as_player.play()
             break
 
