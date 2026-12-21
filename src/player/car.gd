@@ -150,6 +150,33 @@ func stop_and_disable() -> void:
     _tire_sound.volume_linear = 0.0
 
 
+func total_and_coast() -> void:
+    _driving_enabled = false
+    _is_stopped = true
+    _throttle_lock_sources.clear()
+    _is_drifting = false
+    _is_reversing = false
+    _drift_amount = 0.0
+    _steer_input = 0.0
+    _current_slip_angle_deg = 0.0
+    _impact_window_timer = 0.0
+    _impact_window_peak_damage = 0.0
+    _tire_sound.stream_paused = true
+    _tire_sound.volume_linear = 0.0
+
+    _play_crash_sound(max_forward_speed, max_single_hit_damage)
+    add_camera_trauma(0.85)
+
+    if is_inside_tree() and _engine_sound != null:
+        var stall_tween := create_tween()
+        stall_tween.set_parallel(true)
+        stall_tween.tween_property(_engine_sound, "pitch_scale", 0.22, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        stall_tween.tween_property(_engine_sound, "volume_linear", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        stall_tween.finished.connect(_engine_sound.stop)
+    elif _engine_sound != null:
+        _engine_sound.stop()
+
+
 func _reset_motion_state() -> void:
     _is_drifting = false
     _is_reversing = false
@@ -353,9 +380,13 @@ func _physics_process(delta: float) -> void:
         _is_drifting = false
         _is_reversing = false
         _current_slip_angle_deg = 0.0
-        velocity = velocity.move_toward(Vector2.ZERO, brake_deceleration * delta)
-        move_and_slide()
-        if not _is_stopped:
+        if _is_stopped:
+            velocity = velocity.move_toward(Vector2.ZERO, brake_deceleration * 0.55 * delta)
+            _apply_safe_rotation(_crash_angular_velocity * delta)
+            move_and_slide()
+        else:
+            velocity = velocity.move_toward(Vector2.ZERO, brake_deceleration * delta)
+            move_and_slide()
             _update_audio(velocity.length(), 0.0, delta)
 
     _update_camera(delta)

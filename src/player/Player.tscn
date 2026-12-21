@@ -1,9 +1,8 @@
-[gd_scene load_steps=30 format=2]
+[gd_scene load_steps=15 format=2]
 
 [ext_resource path="res://player/player.gd" type="Script" id=1]
 [ext_resource path="res://player/car_one_white.png" type="Texture2D" id=2]
 [ext_resource path="res://player/car.gd" type="Script" id=3]
-[ext_resource path="res://player/explosion.png" type="Texture2D" id=4]
 [ext_resource path="res://audio/sounds/engine_idling_trimmed.wav" type="AudioStream" id=5]
 [ext_resource path="res://audio/crashes/collision_light_1.wav" type="AudioStream" id=6]
 [ext_resource path="res://audio/crashes/collision_light_3.wav" type="AudioStream" id=7]
@@ -12,7 +11,6 @@
 [ext_resource path="res://player/passenger_manager.gd" type="Script" id=10]
 [ext_resource path="res://player/smoke.gd" type="Script" id=11]
 [ext_resource path="res://audio/crashes/collision_glass.wav" type="AudioStream" id=12]
-[ext_resource path="res://audio/sounds/explosion.wav" type="AudioStream" id=13]
 
 [sub_resource type="Curve" id=29]
 _data = [ Vector2( 0, 0.652273 ), 0.0, -0.0553515, 0, 0, Vector2( 0.504951, 0.997727 ), -0.706294, -0.706294, 0, 0, Vector2( 1, 0 ), 0.52936, 0.0, 0, 0 ]
@@ -25,98 +23,6 @@ colors = PackedColorArray( 0.562012, 0.562012, 0.562012, 1, 0.82373, 0.65641, 0.
 [sub_resource type="CapsuleShape2D" id=14]
 radius = 23.0
 height = 106.0
-
-[sub_resource type="AtlasTexture" id=16]
-atlas = ExtResource( 4 )
-region = Rect2( 0, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=17]
-atlas = ExtResource( 4 )
-region = Rect2( 96, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=18]
-atlas = ExtResource( 4 )
-region = Rect2( 192, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=19]
-atlas = ExtResource( 4 )
-region = Rect2( 288, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=20]
-atlas = ExtResource( 4 )
-region = Rect2( 384, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=21]
-atlas = ExtResource( 4 )
-region = Rect2( 480, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=22]
-atlas = ExtResource( 4 )
-region = Rect2( 576, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=23]
-atlas = ExtResource( 4 )
-region = Rect2( 672, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=24]
-atlas = ExtResource( 4 )
-region = Rect2( 768, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=25]
-atlas = ExtResource( 4 )
-region = Rect2( 864, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=26]
-atlas = ExtResource( 4 )
-region = Rect2( 960, 0, 96, 96 )
-
-[sub_resource type="AtlasTexture" id=27]
-atlas = ExtResource( 4 )
-region = Rect2( 1056, 0, 96, 96 )
-
-[sub_resource type="SpriteFrames" id=28]
-animations = [ {
-"frames": [ {
-"duration": 1.0,
-"texture": SubResource( 16 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 17 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 18 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 19 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 20 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 21 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 22 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 23 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 24 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 25 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 26 )
-}, {
-"duration": 1.0,
-"texture": SubResource( 27 )
-} ],
-"loop": false,
-"name": "default",
-"speed": 5.0
-} ]
 
 [node name="Player" type="Node2D"]
 script = ExtResource( 1 )
@@ -171,12 +77,6 @@ collision_mask = 2
 position = Vector2( 0.8, -2.8 )
 shape = SubResource( 14 )
 
-[node name="Explosion" type="AnimatedSprite2D" parent="Car"]
-visible = false
-scale = Vector2( 2, 2 )
-sprite_frames = SubResource( 28 )
-speed_scale = 2.0
-
 [node name="PassengerManager" type="Node2D" parent="Car"]
 script = ExtResource( 10 )
 
@@ -209,9 +109,3 @@ bus = &"Vehicle"
 [node name="CrashGlass" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
 stream = ExtResource( 12 )
 bus = &"Vehicle"
-
-[node name="ExplosionSound" type="AudioStreamPlayer" parent="Car/Sounds"]
-stream = ExtResource( 13 )
-bus = &"Vehicle"
-
-[connection signal="animation_finished" from="Car/Explosion" to="." method="_on_explosion_animation_finished"]
