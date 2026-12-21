@@ -90,8 +90,9 @@ func _clear_owner_recursive(node: Node) -> void:
 		_clear_owner_recursive(child)
 
 
-func _new_live_from_scene(scene_path: String, script_path: String, prop_names: Array[String] = []) -> Node:
-	var scene := load(scene_path) as PackedScene
+func _new_live_from_scene(scene_path: String, script_path: String, prop_names: Array[String] = [], ignore_cache: bool = false) -> Node:
+	var cache_mode := ResourceLoader.CACHE_MODE_IGNORE if ignore_cache else ResourceLoader.CACHE_MODE_REUSE
+	var scene := ResourceLoader.load(scene_path, "PackedScene", cache_mode) as PackedScene
 	var stub := scene.instantiate()
 	var script := load(script_path) as GDScript
 	var live = script.new()
@@ -448,3 +449,205 @@ func test_anger_ui_shared_thresholds_throttle_lock_and_tire_stress() -> void:
 		marks._physics_process(1.0 / 60.0)
 	assert_true(marks.get_stroke_count() <= marks.max_strokes, "500-frame stress must enforce max_strokes")
 	assert_true(marks.get_total_point_count() <= marks.max_total_points, "500-frame stress must enforce max_total_points")
+
+
+# ---------- Regression 4: Yellow Divider Lines Removal, Mipmapped TileMaps & Details Layer ----------
+
+func test_no_yellow_divider_lines_and_mipmapped_tilemaps() -> void:
+	assert_eq(
+		ProjectSettings.get_setting("physics/common/physics_interpolation"),
+		true,
+		"physics/common/physics_interpolation must be enabled"
+	)
+
+	var tileset := ResourceLoader.load("res://environment/tilemaps/tileset.tres", "TileSet", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
+	assert_true(tileset != null, "tileset.tres must load")
+	var atlas := tileset.get_source(0) as TileSetAtlasSource
+	assert_true(atlas != null, "tileset.tres must have TileSetAtlasSource at source 0")
+	assert_true(atlas.margins.x >= 2 and atlas.margins.y >= 2, "TileSetAtlasSource margins must be >= (2, 2), got %s" % str(atlas.margins))
+	assert_true(atlas.separation.x >= 4 and atlas.separation.y >= 4, "TileSetAtlasSource separation must be >= (4, 4), got %s" % str(atlas.separation))
+
+	var import_txt := FileAccess.get_file_as_string("res://environment/tilemaps/tilemap_final.png.import")
+	assert_contains(import_txt, "mipmaps/generate=true", "tilemap_final.png.import must enable mipmaps/generate=true")
+
+	var forbidden_coords: Array[Vector2i] = [Vector2i(5, 1), Vector2i(6, 1), Vector2i(7, 2)]
+	var forbidden_hits: Array[String] = []
+	var filter_failures: Array[String] = []
+	var details_failures: Array[String] = []
+
+	var map_scene := (ResourceLoader.load("res://environment/tilemaps/Map.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+	track(map_scene)
+	var scenes_to_check: Array[Dictionary] = [{"label": "Map", "node": map_scene, "require_details": false}]
+	for i in range(1, 6):
+		var lvl := _new_live_from_scene(
+			"res://environment/levels/Level%d.tscn" % i,
+			"res://environment/levels/level.gd",
+			["level_number", "destructibles_scene"],
+			true
+		)
+		track(lvl)
+		scenes_to_check.append({"label": "Level%d" % i, "node": lvl, "require_details": true})
+
+	for entry in scenes_to_check:
+		var label: String = entry["label"]
+		var root_node: Node = entry["node"]
+		var require_details: bool = entry["require_details"]
+		var structures := root_node.get_node("Structures") as TileMapLayer
+		var shrubs := root_node.get_node("Shrubs") as TileMapLayer
+		var details := root_node.get_node_or_null("Details") as TileMapLayer
+
+		for layer_pair in [["Structures", structures], ["Shrubs", shrubs]]:
+			var lname: String = layer_pair[0]
+			var layer: TileMapLayer = layer_pair[1]
+			if layer.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+				filter_failures.append("%s/%s(%d)" % [label, lname, layer.texture_filter])
+			for cell in layer.get_used_cells():
+				var ac := layer.get_cell_atlas_coords(cell)
+				if ac in forbidden_coords:
+					forbidden_hits.append("%s/%s@%s=%s" % [label, lname, str(cell), str(ac)])
+
+		if require_details and details == null:
+			details_failures.append("%s missing Details TileMapLayer" % label)
+		elif details != null:
+			if details.get_index() >= shrubs.get_index():
+				details_failures.append("%s Details idx %d >= Shrubs idx %d" % [label, details.get_index(), shrubs.get_index()])
+			if details.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+				filter_failures.append("%s/Details(%d)" % [label, details.texture_filter])
+			if details.collision_enabled:
+				details_failures.append("%s Details must have collision_enabled=false" % label)
+			if details.is_in_group("static_env") or details.is_in_group("soft_env"):
+				details_failures.append("%s Details must not be in static_env/soft_env" % label)
+			for cell in details.get_used_cells():
+				var ac := details.get_cell_atlas_coords(cell)
+				if ac in forbidden_coords:
+					forbidden_hits.append("%s/Details@%s=%s" % [label, str(cell), str(ac)])
+				if not atlas.has_tile(ac):
+					details_failures.append("%s/Details missing tile %s" % [label, str(ac)])
+				else:
+					var td := atlas.get_tile_data(ac, 0)
+					if td != null and td.get_collision_polygons_count(0) > 0:
+						details_failures.append("%s/Details uses colliding tile %s" % [label, str(ac)])
+
+	assert_eq(forbidden_hits, [], "Yellow divider/bollard tiles (5,1), (6,1), (7,2) must be completely removed: %s" % str(forbidden_hits))
+	assert_eq(filter_failures, [], "All TileMapLayers must use TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: %s" % str(filter_failures))
+	assert_eq(details_failures, [], "Level1..5 Details layer must sit before Shrubs, be non-colliding, and use valid non-colliding tiles: %s" % str(details_failures))
+
+	var bg := _new_live_from_scene(
+		"res://environment/menu_background/MenuBackground.tscn",
+		"res://environment/menu_background/background_level.gd",
+		[],
+		true
+	)
+	_attach_to_root(bg)
+	var path_follow := bg.get_node("Path2D/PathFollow2D")
+	assert_eq(
+		path_follow.physics_interpolation_mode,
+		Node.PHYSICS_INTERPOLATION_MODE_OFF,
+		"MenuBackground Path2D/PathFollow2D must disable physics interpolation for smooth _process tweening"
+	)
+	assert_eq(
+		(bg.get_node("Structures") as CanvasItem).texture_filter,
+		CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+		"MenuBackground Structures must use TEXTURE_FILTER_LINEAR_WITH_MIPMAPS"
+	)
+
+
+# ---------- Regression 5: GameHUD Final Countdown Timer vs HealthBar Overlap ----------
+
+func test_game_hud_final_countdown_does_not_overlap_health_bar() -> void:
+	var viewport_box := Control.new()
+	viewport_box.size = Vector2(1024.0, 600.0)
+	_attach_to_root(viewport_box)
+
+	var hud := _new_live_from_scene("res://gui/game_hud/GameHUD.tscn", "res://gui/game_hud/game_hud.gd", [], true) as Control
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud._needle = hud.get_node("Speedometer/Needle")
+	hud._speedo_markers = hud.get_node_or_null("Speedometer/SpeedoMarkers")
+	hud._time_label = hud.get_node("TimeLabel")
+	hud._beep_sound = hud.get_node("Beep")
+	hud._beep_sound.volume_db = -80.0
+	hud._player_status = hud.get_node("PlayerStatus")
+	hud._passenger_container = hud.get_node("PassengerContainer")
+	hud._controls_banner = hud.get_node_or_null("ControlsBanner")
+	hud._pause_menu = hud.get_node_or_null("PauseMenu")
+	hud._before_start_tutorial = hud.get_node_or_null("BeforeStartTutorial")
+	hud._full_rage_tutorial = hud.get_node_or_null("FullRageTutorial")
+
+	var pax_win_scene := ResourceLoader.load("res://gui/game_hud/passenger_window/PassengerWindow.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if pax_win_scene != null:
+		hud._passenger_container.add_child(pax_win_scene.instantiate())
+
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.paused = true
+	viewport_box.add_child(timer)
+	viewport_box.add_child(hud)
+	hud._level_timer = timer
+
+	var time_label := hud._time_label as RichTextLabel
+	var player_status := hud._player_status as Control
+	var status_hbox := hud.get_node("PlayerStatus/HBoxContainer") as Container
+	var health_bar := hud.get_node("PlayerStatus/HBoxContainer/Health") as Control
+	var passenger_box := hud._passenger_container as Container
+
+	# Resolve container layout synchronously at 1024x600 (McpTestSuite requires sync tests)
+	(player_status as Container).notification(Container.NOTIFICATION_SORT_CHILDREN)
+	status_hbox.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	player_status.reset_size()
+	(player_status as Container).notification(Container.NOTIFICATION_SORT_CHILDREN)
+	status_hbox.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	passenger_box.notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+	assert_gt(time_label.get_global_rect().size.x, 200.0, "TimeLabel must have resolved width > 200 at 1024x600")
+	assert_gt(health_bar.get_global_rect().size.x, 150.0, "HealthBar must have resolved width > 150")
+	assert_gt(player_status.get_global_rect().size.x, 300.0, "PlayerStatus must have resolved width > 300")
+	assert_gt(passenger_box.get_global_rect().size.x, 40.0, "PassengerContainer must have resolved width > 40")
+
+	var states: Array[Dictionary] = [
+		{"name": "start_3", "finished": false, "go": 0.0, "time": 3.0, "prefix": "[center][color=green]3"},
+		{"name": "start_2", "finished": false, "go": 0.0, "time": 2.0, "prefix": "[center][color=green]2"},
+		{"name": "start_1", "finished": false, "go": 0.0, "time": 1.0, "prefix": "[center][color=green]1"},
+		{"name": "go", "finished": true, "go": 0.65, "time": 60.0, "prefix": "[center][color=lime]GO!"},
+		{"name": "main_30", "finished": true, "go": 0.0, "time": 30.0, "prefix": "[center]0:30"},
+		{"name": "warn_10", "finished": true, "go": 0.0, "time": 10.0, "prefix": "[center][color=red]0:10"},
+		{"name": "warn_5", "finished": true, "go": 0.0, "time": 5.0, "prefix": "[center][color=red]0:05"},
+		{"name": "warn_1", "finished": true, "go": 0.0, "time": 1.0, "prefix": "[center][color=red]0:01"},
+	]
+
+	for st in states:
+		hud._last_displayed_second = -1
+		if st["name"] == "go":
+			hud.mark_countdown_finished()
+		else:
+			hud._is_countdown_finished = st["finished"]
+			hud._go_flash_remaining = st["go"]
+			timer.start(float(st["time"]))
+			hud._process(0.016)
+		if hud._time_tween != null and hud._time_tween.is_valid():
+			hud._time_tween.kill()
+		time_label.scale = Vector2.ONE
+
+		assert_true(
+			time_label.text.begins_with("[center]"),
+			"%s: TimeLabel text must begin with [center] (got '%s')" % [st["name"], time_label.text]
+		)
+		assert_eq(
+			time_label.text,
+			st["prefix"],
+			"%s: unexpected TimeLabel text" % st["name"]
+		)
+
+		var t_rect := time_label.get_global_rect()
+		var t_center := t_rect.get_center()
+		var exp_size := t_rect.size * 1.42
+		var t_expanded := Rect2(t_center - exp_size * 0.5, exp_size)
+		var ps_rect := player_status.get_global_rect()
+		var h_rect := health_bar.get_global_rect()
+		var p_rect := passenger_box.get_global_rect()
+
+		assert_false(t_rect.intersects(ps_rect), "%s: TimeLabel rect %s must not intersect PlayerStatus %s" % [st["name"], str(t_rect), str(ps_rect)])
+		assert_false(t_expanded.intersects(ps_rect), "%s: 1.42x TimeLabel rect %s must not intersect PlayerStatus %s" % [st["name"], str(t_expanded), str(ps_rect)])
+		assert_false(t_rect.intersects(h_rect), "%s: TimeLabel rect %s must not intersect HealthBar %s" % [st["name"], str(t_rect), str(h_rect)])
+		assert_false(t_expanded.intersects(h_rect), "%s: 1.42x TimeLabel rect %s must not intersect HealthBar %s" % [st["name"], str(t_expanded), str(h_rect)])
+		assert_false(t_rect.intersects(p_rect), "%s: TimeLabel rect %s must not intersect PassengerContainer %s" % [st["name"], str(t_rect), str(p_rect)])
+		assert_false(t_expanded.intersects(p_rect), "%s: 1.42x TimeLabel rect %s must not intersect PassengerContainer %s" % [st["name"], str(t_expanded), str(p_rect)])

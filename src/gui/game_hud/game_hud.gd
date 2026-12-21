@@ -4,7 +4,7 @@ extends Control
 const MIN_NEEDLE_ANGLE: float = deg_to_rad(-85.0)
 const MAX_NEEDLE_ANGLE: float = deg_to_rad(85.0)
 const MAX_SPEEDOMETER_KPH: float = 80.0
-const TIME_FORMAT: String = "[center]%d:%02d"
+const TIME_FORMAT: String = "%d:%02d"
 const WARNING_SECONDS: int = 10
 const PIXEL_FONT: FontFile = preload("res://gui/fonts/Pixellari.ttf")
 
@@ -131,10 +131,11 @@ func _process(delta: float) -> void:
                 _last_displayed_second = remaining_seconds
                 var formatted_time := TIME_FORMAT % [floori(float(remaining_seconds) / 60.0), remaining_seconds % 60]
                 if remaining_seconds <= WARNING_SECONDS:
-                    formatted_time = "[color=red]" + formatted_time
+                    _time_label.text = "[center][color=red]" + formatted_time
                     _beep_sound.play()
                     _pulse_time_label(1.22, Color(1.35, 0.40, 0.40, 1.0))
-                _time_label.text = formatted_time
+                else:
+                    _time_label.text = "[center]" + formatted_time
         else:
             if remaining_seconds > 0 and remaining_seconds != _last_displayed_second:
                 _last_displayed_second = remaining_seconds

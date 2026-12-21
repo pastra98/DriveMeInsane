@@ -7,7 +7,7 @@ extends Node2D
 @export var mark_lifetime: float = 8.0
 @export var mark_width: float = 7.0
 @export var min_point_distance: float = 6.0
-@export var mark_color: Color = Color(0.08, 0.08, 0.09, 0.44)
+@export var mark_color: Color = Color(0.04, 0.04, 0.06, 0.58)
 
 var _car: Car
 var _emitting_stopped: bool = false

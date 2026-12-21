@@ -90,6 +90,8 @@ func apply_camera_bounds(target_player: Node) -> void:
 func _ensure_layer_groups() -> void:
     var structures := get_node_or_null("Structures")
     if structures != null:
+        if structures is CanvasItem:
+            (structures as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
         if not structures.is_in_group("static_env"):
             structures.add_to_group("static_env", true)
         if structures.is_in_group("soft_env"):
@@ -97,10 +99,23 @@ func _ensure_layer_groups() -> void:
 
     var shrubs := get_node_or_null("Shrubs")
     if shrubs != null:
+        if shrubs is CanvasItem:
+            (shrubs as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
         if not shrubs.is_in_group("static_env"):
             shrubs.add_to_group("static_env", true)
         if not shrubs.is_in_group("soft_env"):
             shrubs.add_to_group("soft_env", true)
+
+    var details := get_node_or_null("Details")
+    if details != null:
+        if details is CanvasItem:
+            (details as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+        if details is TileMapLayer:
+            (details as TileMapLayer).collision_enabled = false
+        if details.is_in_group("static_env"):
+            details.remove_from_group("static_env")
+        if details.is_in_group("soft_env"):
+            details.remove_from_group("soft_env")
 
 
 func _exit_tree() -> void:
@@ -197,6 +212,8 @@ func start_level() -> void:
     if spawn_marker != null:
         player.car.global_position = spawn_marker.global_position
         player.car.rotation = spawn_marker.rotation
+
+    player.reset_physics_interpolation()
 
     apply_camera_bounds(player)
     player.set_tire_marks_container(_tire_marks_container)

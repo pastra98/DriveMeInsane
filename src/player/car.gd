@@ -434,7 +434,9 @@ func _physics_process(delta: float) -> void:
             move_and_slide()
             _update_audio(velocity.length(), 0.0, delta)
 
-    _update_camera(delta)
+
+func _process(delta: float) -> void:
+    _update_camera(minf(delta, 0.1))
 
 
 func _update_camera(delta: float) -> void:
