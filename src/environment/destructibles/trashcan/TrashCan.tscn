@@ -1,0 +1,30 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://environment/destructibles/BaseDestructible.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://environment/destructibles/trashcan/trashcan.png" id="2_complete"]
+[ext_resource type="Texture2D" path="res://environment/destructibles/trashcan/trashcan_frag1.png" id="3_frag1"]
+[ext_resource type="Texture2D" path="res://environment/destructibles/trashcan/trashcan_frag2.png" id="4_frag2"]
+[ext_resource type="Texture2D" path="res://environment/destructibles/trashcan/trashcan_frag3.png" id="5_frag3"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 15.0
+
+[node name="TrashCan" instance=ExtResource("1_base")]
+mass = 0.08
+fragment_pics = Array[Texture2D]([ExtResource("3_frag1"), ExtResource("4_frag2"), ExtResource("5_frag3")])
+
+[node name="Complete" parent="." index="0"]
+scale = Vector2(1.6, 1.6)
+texture = ExtResource("2_complete")
+
+[node name="CPUParticles2D" parent="." index="2"]
+amount = 22
+lifetime = 0.35
+initial_velocity_min = 85.0
+initial_velocity_max = 140.0
+scale_amount_min = 3.5
+scale_amount_max = 5.5
+color = Color(0.55, 0.57, 0.62, 1)
+
+[node name="CollisionShape2D" parent="." index="3"]
+shape = SubResource("CircleShape2D_1")

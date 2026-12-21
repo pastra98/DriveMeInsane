@@ -3,12 +3,8 @@
 [ext_resource path="res://gui/before_level/passenger_picker/passenger_picker.gd" type="Script" id=1]
 [ext_resource path="res://gui/before_level/passenger_picker/car_seat/CarSeat.tscn" type="PackedScene" id=2]
 [ext_resource path="res://gui/theme/pixel_theme.tres" type="Theme" id=3]
-
-[sub_resource type="InputEventAction" id=1]
-action = "ui_accept"
-
-[sub_resource type="Shortcut" id=2]
-events = [ SubResource( 1 ) ]
+[ext_resource path="res://gui/before_level/anger_preview/AngerPreview.tscn" type="PackedScene" id=4]
+[ext_resource path="res://gui/fonts/Pixellari.ttf" type="FontFile" id=5]
 
 [node name="PassengerPicker" type="MarginContainer"]
 anchor_left = 0.023
@@ -44,7 +40,7 @@ theme_override_constants/separation = 8
 [node name="Seats" type="HBoxContainer" parent="Panel/MarginContainer/VBoxContainer"]
 offset_right = 753.0
 offset_bottom = 168.0
-theme_override_constants/separation = 20
+theme_override_constants/separation = 16
 alignment = 1
 
 [node name="CarSeat1" parent="Panel/MarginContainer/VBoxContainer/Seats" instance=ExtResource( 2 )]
@@ -52,9 +48,9 @@ anchor_left = 0.0
 anchor_top = 0.0
 anchor_right = 0.0
 anchor_bottom = 0.0
-offset_left = 164.0
+offset_left = 30.0
 offset_top = 0.0
-offset_right = 292.0
+offset_right = 158.0
 offset_bottom = 168.0
 
 [node name="CarSeat2" parent="Panel/MarginContainer/VBoxContainer/Seats" instance=ExtResource( 2 )]
@@ -62,9 +58,9 @@ anchor_left = 0.0
 anchor_top = 0.0
 anchor_right = 0.0
 anchor_bottom = 0.0
-offset_left = 312.0
+offset_left = 174.0
 offset_top = 0.0
-offset_right = 440.0
+offset_right = 302.0
 offset_bottom = 168.0
 
 [node name="CarSeat3" parent="Panel/MarginContainer/VBoxContainer/Seats" instance=ExtResource( 2 )]
@@ -72,9 +68,15 @@ anchor_left = 0.0
 anchor_top = 0.0
 anchor_right = 0.0
 anchor_bottom = 0.0
-offset_left = 460.0
+offset_left = 318.0
 offset_top = 0.0
-offset_right = 588.0
+offset_right = 446.0
+offset_bottom = 168.0
+
+[node name="AngerPreview" parent="Panel/MarginContainer/VBoxContainer/Seats" instance=ExtResource( 4 )]
+offset_left = 462.0
+offset_top = 0.0
+offset_right = 722.0
 offset_bottom = 168.0
 
 [node name="ScrollContainer" type="ScrollContainer" parent="Panel/MarginContainer/VBoxContainer"]
@@ -103,34 +105,43 @@ theme_override_constants/separation = 20
 offset_top = 563.0
 offset_right = 753.0
 offset_bottom = 593.0
+theme_override_constants/separation = 12
 
 [node name="BackToMain" type="Button" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2"]
-offset_right = 141.0
+offset_right = 152.0
 offset_bottom = 30.0
-text = "Back to main"
+text = "[Esc] Back"
 
 [node name="Control" type="Control" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2"]
-offset_left = 145.0
-offset_right = 325.0
+offset_left = 164.0
+offset_right = 230.0
 offset_bottom = 30.0
 size_flags_horizontal = 3
 
 [node name="StartLevel" type="Button" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2"]
-offset_left = 329.0
-offset_right = 469.0
+offset_left = 242.0
+offset_right = 410.0
 offset_bottom = 30.0
-custom_minimum_size = Vector2( 140, 24 )
+custom_minimum_size = Vector2( 168, 24 )
 disabled = true
-shortcut_in_tooltip = false
-shortcut = SubResource( 2 )
-text = "Start Level!"
+text = "[S] Start!"
 
-[node name="Control2" type="Control" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2"]
-offset_left = 473.0
+[node name="Control2" type="CenterContainer" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2"]
+offset_left = 422.0
 offset_right = 753.0
 offset_bottom = 30.0
-custom_minimum_size = Vector2( 280, 0 )
+custom_minimum_size = Vector2( 310, 0 )
 size_flags_horizontal = 3
 
-[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/BackToMain" to="." method="_on_back_to_main_button_down"]
-[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/StartLevel" to="." method="_on_start_level_button_down"]
+[node name="HotkeyHint" type="Label" parent="Panel/MarginContainer/VBoxContainer/HBoxContainer2/Control2"]
+offset_top = 7.0
+offset_right = 331.0
+offset_bottom = 23.0
+theme_override_colors/font_color = Color( 0.85, 0.88, 0.94, 0.85 )
+theme_override_fonts/font = ExtResource( 5 )
+theme_override_font_sizes/font_size = 15
+text = "[1-9] Seat · [Bksp] Unseat · [Arrows] Move"
+horizontal_alignment = 2
+
+[connection signal="pressed" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/BackToMain" to="." method="_on_back_to_main_pressed"]
+[connection signal="pressed" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/StartLevel" to="." method="_on_start_level_pressed"]

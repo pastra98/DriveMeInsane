@@ -40,6 +40,10 @@ func get_available_level_numbers() -> Array[int]:
 
 
 func return_to_main_menu() -> void:
+    if is_inside_tree():
+        get_tree().paused = false
+    MusicPlayer.set_paused_ducking(false)
+    MusicPlayer.ensure_track_playing("main")
     _clear_world_children()
     current_level = null
     var background_scene := load(MENU_BACKGROUND_SCENE) as PackedScene
@@ -49,6 +53,10 @@ func return_to_main_menu() -> void:
 
 
 func load_level(level_number: int) -> void:
+    if is_inside_tree():
+        get_tree().paused = false
+    MusicPlayer.set_paused_ducking(false)
+    MusicPlayer.ensure_track_playing("main")
     _clear_world_children()
     var level_path := LEVEL_SCENE_PATH_FORMAT % level_number
     var level_scene := load(level_path) as PackedScene

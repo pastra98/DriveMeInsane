@@ -1,0 +1,109 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://environment/destructibles/stopsign/StopSign.tscn" id="1_stop"]
+[ext_resource type="PackedScene" path="res://environment/destructibles/trashcan/TrashCan.tscn" id="2_trash"]
+[ext_resource type="PackedScene" path="res://environment/destructibles/fire_hydrant/FireHydrant.tscn" id="3_hydrant"]
+
+[node name="Level5Destructibles" type="Node2D"]
+
+[node name="StopSign" parent="." instance=ExtResource("1_stop")]
+position = Vector2(288.0, -1038.0)
+
+[node name="FireHydrant" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-800.0, -526.0)
+
+[node name="TrashCan" parent="." instance=ExtResource("2_trash")]
+position = Vector2(-974.0, -416.0)
+
+[node name="StopSign2" parent="." instance=ExtResource("1_stop")]
+position = Vector2(1312.0, 1394.0)
+
+[node name="FireHydrant2" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-1568.0, 526.0)
+
+[node name="TrashCan2" parent="." instance=ExtResource("2_trash")]
+position = Vector2(-1312.0, -1038.0)
+
+[node name="StopSign3" parent="." instance=ExtResource("1_stop")]
+position = Vector2(1970.0, -928.0)
+
+[node name="FireHydrant3" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(480.0, 114.0)
+
+[node name="TrashCan3" parent="." instance=ExtResource("2_trash")]
+position = Vector2(-928.0, -1394.0)
+
+[node name="StopSign4" parent="." instance=ExtResource("1_stop")]
+position = Vector2(-1632.0, 864.0)
+
+[node name="FireHydrant4" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(800.0, 1394.0)
+
+[node name="TrashCan4" parent="." instance=ExtResource("2_trash")]
+position = Vector2(-672.0, -178.0)
+
+[node name="StopSign5" parent="." instance=ExtResource("1_stop")]
+position = Vector2(-1614.0, 160.0)
+
+[node name="FireHydrant5" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(1312.0, 114.0)
+
+[node name="TrashCan5" parent="." instance=ExtResource("2_trash")]
+position = Vector2(1102.0, -800.0)
+
+[node name="StopSign6" parent="." instance=ExtResource("1_stop")]
+position = Vector2(480.0, 1038.0)
+
+[node name="FireHydrant6" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-1504.0, 1394.0)
+
+[node name="TrashCan6" parent="." instance=ExtResource("2_trash")]
+position = Vector2(1376.0, 690.0)
+
+[node name="StopSign7" parent="." instance=ExtResource("1_stop")]
+position = Vector2(992.0, -306.0)
+
+[node name="FireHydrant7" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-864.0, 1038.0)
+
+[node name="TrashCan7" parent="." instance=ExtResource("2_trash")]
+position = Vector2(242.0, -736.0)
+
+[node name="StopSign8" parent="." instance=ExtResource("1_stop")]
+position = Vector2(1120.0, 1394.0)
+
+[node name="FireHydrant8" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-1056.0, 1394.0)
+
+[node name="TrashCan8" parent="." instance=ExtResource("2_trash")]
+position = Vector2(1906.0, 288.0)
+
+[node name="StopSign9" parent="." instance=ExtResource("1_stop")]
+position = Vector2(-178.0, -480.0)
+
+[node name="FireHydrant9" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(1440.0, -1394.0)
+
+[node name="TrashCan9" parent="." instance=ExtResource("2_trash")]
+position = Vector2(96.0, 1394.0)
+
+[node name="StopSign10" parent="." instance=ExtResource("1_stop")]
+position = Vector2(-288.0, 114.0)
+
+[node name="FireHydrant10" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(736.0, -306.0)
+
+[node name="TrashCan10" parent="." instance=ExtResource("2_trash")]
+position = Vector2(1906.0, 544.0)
+
+[node name="StopSign11" parent="." instance=ExtResource("1_stop")]
+position = Vector2(1056.0, -1394.0)
+
+[node name="FireHydrant11" parent="." instance=ExtResource("3_hydrant")]
+position = Vector2(-1376.0, 672.0)
+
+[node name="TrashCan11" parent="." instance=ExtResource("2_trash")]
+position = Vector2(-1248.0, 1394.0)
+
+[node name="StopSign12" parent="." instance=ExtResource("1_stop")]
+position = Vector2(736.0, -1038.0)

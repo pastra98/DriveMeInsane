@@ -1,6 +1,8 @@
 class_name BaseDestructible
 extends RigidBody2D
 
+const PIXEL_AA_SHADER: Shader = preload("res://shaders/pixel_aa.gdshader")
+
 @export var fragment_pics: Array[Texture2D] = []
 
 var _is_destroyed: bool = false
@@ -9,6 +11,13 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
     _rng.randomize()
+    var complete := get_node_or_null("Complete") as Sprite2D
+    if is_instance_valid(complete):
+        complete.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+        if complete.material == null:
+            var mat := ShaderMaterial.new()
+            mat.shader = PIXEL_AA_SHADER
+            complete.material = mat
 
 
 func is_destroyed() -> bool:
@@ -38,11 +47,22 @@ func destroy(impact_velocity: Vector2 = Vector2.ZERO) -> void:
 func _spawn_fragments(launch_velocity: Vector2, impact_angular: float) -> void:
     if not is_inside_tree():
         return
+    var complete := get_node_or_null("Complete") as Sprite2D
+    var base_scale: Vector2 = complete.scale if is_instance_valid(complete) else Vector2.ONE
+    var base_material: Material = complete.material if is_instance_valid(complete) else null
+    if base_material == null:
+        var mat := ShaderMaterial.new()
+        mat.shader = PIXEL_AA_SHADER
+        base_material = mat
+
     for fragment_texture in fragment_pics:
         var fragment_body := RigidBody2D.new()
         fragment_body.collision_layer = 0
         var sprite := Sprite2D.new()
         sprite.texture = fragment_texture
+        sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+        sprite.material = base_material
+        sprite.scale = base_scale
         fragment_body.add_child(sprite)
         var shape := CollisionShape2D.new()
         shape.shape = CircleShape2D.new()

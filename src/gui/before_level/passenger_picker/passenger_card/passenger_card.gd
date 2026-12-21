@@ -5,10 +5,14 @@ signal passenger_selected(passenger: Passenger)
 
 var passenger: Passenger
 
+@onready var add_button: Button = $Panel/TopVBox/AddToCar
+
 
 func _ready() -> void:
     if passenger == null:
         push_error("No passenger has been assigned to PassengerCard '%s' before entering tree." % name)
+    if add_button != null:
+        UiEffects.attach_button(add_button, false)
 
 
 func set_passenger(target_passenger: Passenger) -> void:
@@ -24,8 +28,23 @@ func set_seat_button_disabled(disabled: bool) -> void:
     $Panel/TopVBox/AddToCar.disabled = disabled
 
 
-func _on_add_to_car_button_down() -> void:
+func set_hotkey_index(index: int) -> void:
+    if index >= 1 and index <= 9:
+        $Panel/TopVBox/AddToCar.text = "[%d] Seat" % index
+    else:
+        $Panel/TopVBox/AddToCar.text = "Seat"
+
+
+func get_seat_button() -> Button:
+    return $Panel/TopVBox/AddToCar
+
+
+func select_passenger() -> void:
     if passenger == null:
         return
     passenger_selected.emit(passenger)
     hide()
+
+
+func _on_add_to_car_pressed() -> void:
+    select_passenger()

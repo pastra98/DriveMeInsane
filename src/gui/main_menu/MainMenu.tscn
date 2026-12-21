@@ -1,10 +1,9 @@
-[gd_scene load_steps=7 format=2]
+[gd_scene load_steps=6 format=2]
 
 [ext_resource path="res://gui/main_menu/level_picker/LevelPicker.tscn" type="PackedScene" id=1]
 [ext_resource path="res://gui/fonts/Pixellari.ttf" type="FontFile" id=2]
 [ext_resource path="res://gui/theme/pixel_theme.tres" type="Theme" id=3]
 [ext_resource path="res://gui/main_menu/unmuted.png" type="Texture2D" id=4]
-[ext_resource path="res://gui/main_menu/muted.png" type="Texture2D" id=5]
 [ext_resource path="res://gui/main_menu/mute_music.gd" type="Script" id=6]
 
 [node name="MainMenu" type="Control"]
@@ -44,17 +43,79 @@ bbcode_enabled = true
 text = "[center][wave][rainbow]Drive me insane!!"
 
 [node name="TextureButton" type="TextureButton" parent="."]
-anchor_left = 0.049
-anchor_top = 0.78
-anchor_right = 0.08
-anchor_bottom = 0.833
-offset_left = -0.176003
-offset_top = -3.05176e-05
-offset_right = 0.0799942
-offset_bottom = 0.199951
+offset_left = 50.0
+offset_top = 468.0
+offset_right = 90.0
+offset_bottom = 508.0
 texture_normal = ExtResource( 4 )
-texture_pressed = ExtResource( 5 )
-texture_hover = ExtResource( 5 )
+texture_pressed = ExtResource( 4 )
+texture_hover = ExtResource( 4 )
+ignore_texture_size = true
+stretch_mode = 5
 script = ExtResource( 6 )
 
-[connection signal="button_down" from="TextureButton" to="TextureButton" method="_on_button_down"]
+[node name="CreditsButton" type="Button" parent="."]
+offset_left = 106.0
+offset_top = 468.0
+offset_right = 226.0
+offset_bottom = 504.0
+text = "Credits"
+
+[node name="QuitButton" type="Button" parent="."]
+offset_left = 242.0
+offset_top = 468.0
+offset_right = 342.0
+offset_bottom = 504.0
+text = "Quit"
+
+[node name="ControlsHint" type="Label" parent="."]
+offset_left = 50.0
+offset_top = 524.0
+offset_right = 460.0
+offset_bottom = 552.0
+theme_override_fonts/font = ExtResource( 2 )
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color( 0.9, 0.92, 0.96, 0.9 )
+theme_override_colors/font_outline_color = Color( 0, 0, 0, 0.85 )
+theme_override_constants/outline_size = 3
+text = "[Arrows / Tab] Navigate  ·  [Enter] Play  ·  [M] Mute"
+
+[node name="CreditsDialog" type="AcceptDialog" parent="."]
+title = " "
+size = Vector2i( 820, 440 )
+unresizable = false
+theme = ExtResource( 3 )
+
+[node name="RichTextLabel" type="RichTextLabel" parent="CreditsDialog"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -49.0
+custom_minimum_size = Vector2( 800, 0 )
+theme_override_fonts/normal_font = ExtResource( 2 )
+theme_override_fonts/bold_font = ExtResource( 2 )
+theme_override_font_sizes/normal_font_size = 16
+theme_override_font_sizes/bold_font_size = 24
+bbcode_enabled = true
+text = "[center][b]Drive Me Insane — Credits[/b][/center]
+
+Raphael Dombrowski: Made awesome music and soundeffects! Also lent his voice to various characters.
+
+Matthias Lehner: Chief artist & writer: drew the tiles, characters, car and breathed live into the characters by writing their backstory! Passionate voice acting!
+
+Josef Hinterleitner: Initial tilemap designs. Moving voice acting performance!
+
+Raphael Pruckner: Ultra realistic vehicle exhaust particle system!
+
+Florian Artner: Artist #2, thanks for the speedometer!
+
+Raphael Sperlich: Initial GUI work.
+
+[center]- Paul Straberger"
+fit_content = true
+
+[connection signal="pressed" from="TextureButton" to="TextureButton" method="_on_pressed"]
+[connection signal="pressed" from="CreditsButton" to="LevelPicker" method="_on_credits_pressed"]
+[connection signal="pressed" from="QuitButton" to="LevelPicker" method="_on_quit_pressed"]

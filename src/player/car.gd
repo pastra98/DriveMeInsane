@@ -55,6 +55,13 @@ const GLASS_MAX_GAIN: float = 1.1
 @export_group("Camera")
 @export var camera_lookahead_distance: float = 190.0
 @export var camera_lookahead_smoothing: float = 3.2
+@export var camera_zoom_min_speed: float = 0.56
+@export var camera_zoom_max_speed: float = 0.45
+@export var camera_zoom_smoothing: float = 3.5
+@export var camera_steer_lookahead: float = 36.0
+@export var camera_reverse_lookahead_scale: float = 0.35
+@export var camera_min_lookahead_speed: float = 40.0
+@export var camera_crash_zoom_punch: float = 0.04
 @export var max_camera_shake_offset: float = 24.0
 @export var camera_trauma_decay: float = 2.6
 
@@ -93,6 +100,8 @@ var _steer_input: float = 0.0
 var _drift_amount: float = 0.0
 var _is_drifting: bool = false
 var _is_reversing: bool = false
+var _is_braking_hard: bool = false
+var _is_wheelspinning: bool = false
 var _current_slip_angle_deg: float = 0.0
 
 var _crash_angular_velocity: float = 0.0
@@ -106,6 +115,8 @@ var _wall_contact_grace: float = 0.0
 
 var _camera_lookahead_offset: Vector2 = Vector2.ZERO
 var _camera_trauma: float = 0.0
+var _camera_zoom_punch: float = 0.0
+var _camera_shake_phase: float = 0.0
 var _impact_particle_pool: Array[CPUParticles2D] = []
 var _impact_particle_index: int = 0
 
@@ -124,6 +135,10 @@ func _ready() -> void:
     _engine_sound.volume_linear = ENGINE_MIN_GAIN
     _tire_sound.volume_linear = 0.0
     _tire_sound.stream_paused = true
+    if _camera != null:
+        _camera.ignore_rotation = true
+        _camera.rotation = 0.0
+        _camera.zoom = Vector2(camera_zoom_min_speed, camera_zoom_min_speed)
     _init_impact_particles()
     if _destructible_sensor != null and not _destructible_sensor.body_entered.is_connected(_on_destructible_sensor_body_entered):
         _destructible_sensor.body_entered.connect(_on_destructible_sensor_body_entered)
@@ -156,6 +171,8 @@ func total_and_coast() -> void:
     _throttle_lock_sources.clear()
     _is_drifting = false
     _is_reversing = false
+    _is_braking_hard = false
+    _is_wheelspinning = false
     _drift_amount = 0.0
     _steer_input = 0.0
     _current_slip_angle_deg = 0.0
@@ -166,6 +183,7 @@ func total_and_coast() -> void:
 
     _play_crash_sound(max_forward_speed, max_single_hit_damage)
     add_camera_trauma(0.85)
+    _camera_zoom_punch = maxf(_camera_zoom_punch, camera_crash_zoom_punch)
 
     if is_inside_tree() and _engine_sound != null:
         var stall_tween := create_tween()
@@ -180,6 +198,8 @@ func total_and_coast() -> void:
 func _reset_motion_state() -> void:
     _is_drifting = false
     _is_reversing = false
+    _is_braking_hard = false
+    _is_wheelspinning = false
     _drift_amount = 0.0
     _steer_input = 0.0
     _current_slip_angle_deg = 0.0
@@ -227,6 +247,29 @@ func get_lateral_speed() -> float:
 
 func is_drifting() -> bool:
     return _is_drifting
+
+
+func is_braking_hard() -> bool:
+    return _is_braking_hard
+
+
+func is_wheelspinning() -> bool:
+    return _is_wheelspinning
+
+
+func get_slip_angle_deg() -> float:
+    return _current_slip_angle_deg
+
+
+func get_steer_input() -> float:
+    return _steer_input
+
+
+func get_rear_wheel_world_positions() -> Array[Vector2]:
+    return [
+        to_global(Vector2(-24.0, 36.0)),
+        to_global(Vector2(26.0, 36.0)),
+    ]
 
 
 func add_camera_trauma(amount: float) -> void:
@@ -379,6 +422,8 @@ func _physics_process(delta: float) -> void:
         _drift_amount = 0.0
         _is_drifting = false
         _is_reversing = false
+        _is_braking_hard = false
+        _is_wheelspinning = false
         _current_slip_angle_deg = 0.0
         if _is_stopped:
             velocity = velocity.move_toward(Vector2.ZERO, brake_deceleration * 0.55 * delta)
@@ -395,19 +440,36 @@ func _physics_process(delta: float) -> void:
 func _update_camera(delta: float) -> void:
     if _camera == null:
         return
+
+    var speed := velocity.length()
+    var speed_ratio := clampf(speed / maxf(1.0, max_forward_speed), 0.0, 1.0)
     var target_offset := Vector2.ZERO
-    if is_driving_enabled() and velocity.length() > 20.0:
-        var speed_ratio := clampf(velocity.length() / max_forward_speed, 0.0, 1.0)
-        target_offset = velocity.normalized() * (camera_lookahead_distance * speed_ratio)
-    var blend := 1.0 - exp(-camera_lookahead_smoothing * delta)
-    _camera_lookahead_offset = _camera_lookahead_offset.lerp(target_offset, blend)
+    if is_driving_enabled() and speed > 1.0:
+        var low_speed_damp := smoothstep(10.0, camera_min_lookahead_speed, speed)
+        var look_scale := camera_reverse_lookahead_scale if (_is_reversing or get_forward_speed() < -20.0) else 1.0
+        var steer_vec := transform.x.normalized() * (_steer_input * camera_steer_lookahead * speed_ratio)
+        target_offset = (velocity.normalized() * (camera_lookahead_distance * speed_ratio) + steer_vec) * (low_speed_damp * look_scale)
+
+    var lookahead_blend := 1.0 - exp(-camera_lookahead_smoothing * delta)
+    _camera_lookahead_offset = _camera_lookahead_offset.lerp(target_offset, lookahead_blend)
+
+    _camera_zoom_punch *= exp(-6.5 * delta)
+    if _camera_zoom_punch < 0.0005:
+        _camera_zoom_punch = 0.0
+    var target_zoom := clampf(lerpf(camera_zoom_min_speed, camera_zoom_max_speed, speed_ratio) + _camera_zoom_punch, 0.35, 0.70)
+    var zoom_blend := 1.0 - exp(-camera_zoom_smoothing * delta)
+    _camera.zoom = _camera.zoom.lerp(Vector2(target_zoom, target_zoom), zoom_blend)
 
     _camera_trauma = maxf(0.0, _camera_trauma - camera_trauma_decay * delta)
     var shake := _camera_trauma * _camera_trauma
-    var shake_offset := Vector2(
-        _sound_rng.randf_range(-1.0, 1.0),
-        _sound_rng.randf_range(-1.0, 1.0)
-    ) * (max_camera_shake_offset * shake)
+    var shake_offset := Vector2.ZERO
+    if shake > 0.0001:
+        _camera_shake_phase += delta * 42.0
+        var sample_a := Vector2(sin(_camera_shake_phase * 1.13), cos(_camera_shake_phase * 1.47))
+        var sample_b := Vector2(_sound_rng.randf_range(-1.0, 1.0), _sound_rng.randf_range(-1.0, 1.0))
+        shake_offset = (sample_a * 0.6 + sample_b * 0.4) * (max_camera_shake_offset * shake)
+
+    _camera.rotation = 0.0
     _camera.offset = _camera_lookahead_offset + shake_offset
 
 
@@ -565,6 +627,7 @@ func _apply_collision_outcomes(
             var is_foliage := bool(strongest_damage_hit["is_foliage"])
             _play_crash_sound(v_eff, maxf(applied_damage, raw_damage))
             add_camera_trauma(clampf(severity * 1.1, 0.2, 1.0))
+            _camera_zoom_punch = maxf(_camera_zoom_punch, lerpf(0.012, camera_crash_zoom_punch, severity))
             _emit_impact_particles(strongest_damage_hit["position"], strongest_damage_hit["normal"], severity, is_foliage)
             var emit_info := strongest_damage_hit.duplicate()
             emit_info["damage"] = applied_damage
@@ -736,7 +799,16 @@ func compute_driving_step(
     if final_fwd > 50.0 and new_velocity.length() >= drift_min_speed:
         slip_angle_deg = absf(rad_to_deg(atan2(final_lat, final_fwd)))
 
-    _is_drifting = is_driving_enabled() and _crash_recovery < 0.2 and slip_angle_deg >= drift_detect_slip_angle_deg
+    var active_drive := is_driving_enabled() and _crash_recovery < 0.2
+    _is_drifting = active_drive and slip_angle_deg >= drift_detect_slip_angle_deg
+    _is_braking_hard = active_drive and (
+        (effective_handbrake and pre_speed > 120.0)
+        or (effective_brake > 0.7 and new_fwd > 120.0 and not _is_reversing)
+    )
+    _is_wheelspinning = active_drive and (
+        (effective_throttle > 0.85 and pre_speed < 140.0 and new_fwd >= -5.0)
+        or (is_throttle_locked() and pre_speed < 220.0)
+    )
 
     return {
         "velocity": new_velocity,

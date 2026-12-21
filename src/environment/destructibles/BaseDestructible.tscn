@@ -1,14 +1,20 @@
-[gd_scene load_steps=2 format=2]
+[gd_scene load_steps=4 format=3]
 
-[ext_resource path="res://environment/destructibles/base_destructible.gd" type="Script" id=1]
+[ext_resource type="Script" path="res://environment/destructibles/base_destructible.gd" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/pixel_aa.gdshader" id="2_shader"]
 
-[node name="RigidBody2D" type="RigidBody2D" groups=["destructible"]]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pixel_aa"]
+shader = ExtResource("2_shader")
+
+[node name="BaseDestructible" type="RigidBody2D" groups=["destructible"]]
 collision_layer = 2
 collision_mask = 0
 mass = 0.25
-script = ExtResource( 1 )
+script = ExtResource("1_script")
 
 [node name="Complete" type="Sprite2D" parent="."]
+texture_filter = 2
+material = SubResource("ShaderMaterial_pixel_aa")
 
 [node name="Fragments" type="Node2D" parent="."]
 
@@ -19,12 +25,12 @@ lifetime = 0.3
 one_shot = true
 explosiveness = 0.8
 spread = 180.0
-gravity = Vector2( 0, 0 )
+gravity = Vector2(0, 0)
 initial_velocity_min = 90.0
 initial_velocity_max = 90.0
 scale_amount_min = 4.0
 scale_amount_max = 4.0
-color = Color( 0.419608, 0.419608, 0.419608, 1 )
+color = Color(0.419608, 0.419608, 0.419608, 1)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 

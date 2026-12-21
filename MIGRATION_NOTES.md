@@ -134,3 +134,18 @@ After the Godot 4.8 upgrade, we audited every `.wav` file's peak and active RMS 
   - `Tires`: `bus="Vehicle"`, `stream_paused=true`, `volume_db=-11.08`
   - `Crash1`: `bus="Vehicle"`, `volume_db=-11.76`
   - `Bob/SoundPlayer`: `bus="Voices"`, `volume_db=0.0`
+
+## Queued-Action MCP Playtest Experiment (`game_manage.input_sequence`)
+
+Executed during Milestone 4 Gate 1 validation on `project_run(mode="main")` (`run_id="r7562980-18"`):
+
+- **What was tested**:
+  - Keyboard-driven UI navigation via individual `game_manage(op="input_key")` presses (`Enter`, `1`, `S`, `P`, `Down`) across `MainMenu` -> `PickerTutorial` -> `BeforeLevel` (`PassengerPicker`) -> `BeforeStartTutorial` -> Level 1 gameplay -> `PauseMenu` -> `Restart`.
+  - Frame-timed driving + handbrake drift sequence via `game_manage(op="input_sequence")` with `settle_frames: 5` and `10` steps spanning `205` physics/process frames (`drive_accelerate` frames `0..200`, `drive_handbrake` + `drive_right` frames `90..145`, `drive_left` + `drive_handbrake` frames `165..200`).
+- **Timing, Latency & Reliability**:
+  - `input_sequence` executed deterministically in **1 RPC call** over `205.0` frames (`10.0` steps applied, `car` reached `(1045.53, 974.53)` at `2.4785 rad` with visible dual curved `TireMarks`), eliminating per-call MCP round-trip jitter (`~0.5–1.0s` per `input_key` + screenshot inspection) that otherwise prevents reliable drift arcs.
+  - Because `input_action` / `input_sequence` injects Godot `Input` action states directly, vehicle controls (`drive_*`) are **focus-independent** and execute reliably even if the OS game window is unfocused.
+- **Limitations for Full-Level Completion**:
+  - `input_sequence` is **open-loop** (pre-scheduled by frame number with no runtime sensor feedback). Over a full 60-second level with varied street geometry, destructibles, and dynamic car bounce/spin impulses, open-loop trajectories drift quickly out of alignment with walls and lanes.
+  - Completing an entire level via MCP therefore requires either a closed-loop harness (periodic `get_node_info` pose/speed polling to issue corrective steering chunks) or human keyboard play, whereas `input_sequence` is best suited for deterministic short maneuvers (drifts, braking tests, menu-to-gameplay smoke verification).
+

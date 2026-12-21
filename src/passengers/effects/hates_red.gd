@@ -21,7 +21,7 @@ func _on_destructible_hit(_destructible: Node) -> void:
 
 
 func get_description() -> String:
-    return "%s:\n+%s insanity whenever you crash into a stop sign." % [
+    return "%s:\n+%s insanity whenever you crash into a stop sign or street prop." % [
         display_name,
         _format_number(insanity_delta),
     ]

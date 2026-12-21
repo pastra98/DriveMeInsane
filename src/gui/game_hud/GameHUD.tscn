@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=2]
+[gd_scene load_steps=12 format=2]
 
 [ext_resource path="res://gui/game_hud/player_status/PlayerStatus.tscn" type="PackedScene" id=1]
 [ext_resource path="res://gui/theme/pixel_theme.tres" type="Theme" id=2]
@@ -7,6 +7,12 @@
 [ext_resource path="res://audio/sounds/beep.wav" type="AudioStream" id=5]
 [ext_resource path="res://gui/game_hud/speedometer/speedo.png" type="Texture2D" id=6]
 [ext_resource path="res://gui/game_hud/speedometer/needle.png" type="Texture2D" id=7]
+[ext_resource path="res://shaders/pixel_aa.gdshader" type="Shader" id=8]
+[ext_resource path="res://gui/game_hud/controls_banner/ControlsBanner.tscn" type="PackedScene" id=9]
+[ext_resource path="res://gui/game_hud/pause_menu/PauseMenu.tscn" type="PackedScene" id=10]
+
+[sub_resource type="ShaderMaterial" id=1]
+shader = ExtResource( 8 )
 
 [node name="GameHUD" type="Control"]
 anchor_right = 1.0
@@ -19,6 +25,7 @@ anchor_left = 0.862
 anchor_top = 0.082
 anchor_right = 0.917
 anchor_bottom = 0.881
+theme_override_constants/separation = 4
 
 [node name="PlayerStatus" parent="." instance=ExtResource( 1 )]
 
@@ -47,12 +54,28 @@ offset_bottom = -64.0
 scale = Vector2( 1.5, 1.5 )
 texture = ExtResource( 6 )
 
+[node name="SpeedoMarkers" type="Control" parent="Speedometer"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
 [node name="Needle" type="TextureRect" parent="Speedometer"]
-offset_right = 40.0
-offset_bottom = 40.0
+texture_filter = 2
+material = SubResource( 1 )
+offset_right = 128.0
+offset_bottom = 128.0
 rotation = -1.48353
 pivot_offset = Vector2( 64, 117 )
 texture = ExtResource( 7 )
+
+[node name="ControlsBanner" parent="." instance=ExtResource( 9 )]
+offset_left = 250.0
+offset_top = 540.0
+offset_right = 870.0
+offset_bottom = 588.0
+
+[node name="PauseMenu" parent="." instance=ExtResource( 10 )]
+visible = false
 
 [node name="BeforeStartTutorial" type="AcceptDialog" parent="."]
 process_mode = 3

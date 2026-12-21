@@ -33,7 +33,13 @@ func show_passenger_picker(
     before_level.get_node("LevelInfo").setup(level_info)
 
     if not _main.is_tutorial_completed:
-        before_level.get_node("PickerTutorial").popup_centered()
+        var tutorial := before_level.get_node("PickerTutorial") as AcceptDialog
+        UiEffects.setup_accept_dialog(tutorial)
+        tutorial.visibility_changed.connect(func() -> void:
+            if not tutorial.visible and is_instance_valid(picker):
+                picker.focus_default_control()
+        )
+        tutorial.popup_centered()
 
 
 # ---------- UI WHILE DRIVING IN LEVEL ----------
@@ -51,6 +57,7 @@ func show_game_hud(
 
     if not _main.is_tutorial_completed:
         var tutorial := _active_hud.get_node("BeforeStartTutorial") as AcceptDialog
+        UiEffects.setup_accept_dialog(tutorial)
         tutorial.popup_centered()
         get_tree().paused = true
         while is_inside_tree() and is_instance_valid(tutorial) and tutorial.visible:
@@ -76,8 +83,7 @@ func show_level_over_gui(level_number: int, stars: int, points: int) -> void:
         add_child(unlocks_screen)
         _known_unlocked_count = _main.unlocked_passengers.size()
 
-        var close_button := unlocks_screen.get_node("Panel/MarginContainer/VBoxContainer/HBoxContainer/CloseWindowButton") as BaseButton
-        await close_button.button_down
+        await unlocks_screen.closed
         if not is_inside_tree():
             return
         if is_instance_valid(unlocks_screen):

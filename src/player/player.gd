@@ -16,6 +16,8 @@ var _hood_smoke: CPUParticles2D
 var _hood_sparks: CPUParticles2D
 var _oil_puddle: Polygon2D
 var _totaled_label: Label
+var _tire_marks: TireMarks
+var _external_tire_marks_container: Node2D
 
 @onready var car: Car = $Car
 @onready var passenger_manager: PassengerManager = $Car/PassengerManager
@@ -23,6 +25,7 @@ var _totaled_label: Label
 
 
 func _ready() -> void:
+    z_index = 1
     car.damage_taken.connect(take_damage)
     car.crashed.connect(_on_car_crashed)
     if _car_sprite != null and _car_sprite.texture != null:
@@ -30,6 +33,44 @@ func _ready() -> void:
         _damage_visual.set_seed(randi())
         _car_sprite.texture = _damage_visual.setup(_car_sprite.texture)
     _setup_hood_fx()
+    _setup_tire_marks()
+
+
+func _setup_tire_marks() -> void:
+    if _tire_marks == null or not is_instance_valid(_tire_marks):
+        _tire_marks = TireMarks.new()
+        _tire_marks.name = "TireMarks"
+        _tire_marks.z_as_relative = false
+        _tire_marks.z_index = 0
+    _attach_tire_marks_to_target()
+    _tire_marks.bind_car(car)
+
+
+func _attach_tire_marks_to_target() -> void:
+    if not is_instance_valid(_tire_marks):
+        return
+    var target_parent: Node = _external_tire_marks_container if is_instance_valid(_external_tire_marks_container) else self
+    var use_top_level := not is_instance_valid(_external_tire_marks_container)
+    if _tire_marks.get_parent() != target_parent:
+        if _tire_marks.get_parent() != null:
+            _tire_marks.get_parent().remove_child(_tire_marks)
+        target_parent.add_child(_tire_marks)
+    _tire_marks.top_level = use_top_level
+    _tire_marks.position = Vector2.ZERO
+    _tire_marks.rotation = 0.0
+    _tire_marks.z_as_relative = false
+    _tire_marks.z_index = 0
+
+
+func set_tire_marks_container(container: Node2D) -> void:
+    _external_tire_marks_container = container
+    if is_instance_valid(_tire_marks):
+        _attach_tire_marks_to_target()
+
+
+func stop_tire_marks() -> void:
+    if is_instance_valid(_tire_marks):
+        _tire_marks.stop_emitting()
 
 
 func _setup_hood_fx() -> void:
@@ -157,6 +198,7 @@ func total_car() -> void:
         _damage_visual.apply_totaled_wreck()
 
     car.total_and_coast()
+    stop_tire_marks()
 
     if _hood_smoke != null:
         _hood_smoke.color = Color(0.22, 0.22, 0.24, 0.92)
@@ -185,6 +227,7 @@ func _spawn_oil_puddle() -> void:
     _oil_puddle.name = "OilPuddle"
     _oil_puddle.position = Vector2(8.0, 46.0)
     _oil_puddle.z_index = -1
+    _oil_puddle.antialiased = true
     _oil_puddle.color = Color(0.08, 0.09, 0.11, 0.78)
     var pts := PackedVector2Array()
     var radii := [24.0, 20.0, 26.0, 19.0, 23.0, 21.0, 25.0, 18.0, 22.0, 20.0]
