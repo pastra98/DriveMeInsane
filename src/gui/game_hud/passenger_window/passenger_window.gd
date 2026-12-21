@@ -1,28 +1,23 @@
 extends MarginContainer
 
-var timer: Timer
-# var text_timeout
-
-@onready var bar = $VBoxContainer/InsanityBar
-@onready var label = $VBoxContainer/CurrentEffect
-@onready var img = $VBoxContainer/PassengerPic
-
-func _ready():
-    timer = Timer.new()
-
-func update_insanity(new_value, reason):
-    bar.value = new_value
-    var col = "red" if new_value > 0 else "red"
-    label.text = "[wave amp=51 freq=10][color=%s]%s" % [col, reason]
-    if new_value > 0:
-        $"AnimationPlayer".play("go_red_anim")
-    else:
-        $"AnimationPlayer".play("go_blue_anim")
+@onready var _insanity_bar: TextureProgressBar = $VBoxContainer/InsanityBar
+@onready var _effect_label: RichTextLabel = $VBoxContainer/CurrentEffect
+@onready var _portrait: TextureRect = $VBoxContainer/PassengerPic
+@onready var _animation_player: AnimationPlayer = $AnimationPlayer
 
 
-func clear_text():
-    label.text = ""
+func update_insanity(new_value: float, delta: float, reason: String) -> void:
+    _insanity_bar.value = new_value
+    var is_increase := delta >= 0.0
+    var text_color := "red" if is_increase else "deepskyblue"
+    _effect_label.text = "[wave amp=51 freq=10][color=%s]%s" % [text_color, reason]
+    _animation_player.stop()
+    _animation_player.play("go_red_anim" if is_increase else "go_blue_anim")
 
 
-func update_picture(imgpath):
-    img.texture = load(imgpath)
+func clear_text() -> void:
+    _effect_label.text = ""
+
+
+func update_picture(texture_path: String) -> void:
+    _portrait.texture = load(texture_path)

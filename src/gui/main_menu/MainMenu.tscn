@@ -57,4 +57,4 @@ texture_pressed = ExtResource( 5 )
 texture_hover = ExtResource( 5 )
 script = ExtResource( 6 )
 
-[connection signal="button_down" from="TextureButton" to="TextureButton" method="_on_TextureButton_button_down"]
+[connection signal="button_down" from="TextureButton" to="TextureButton" method="_on_button_down"]

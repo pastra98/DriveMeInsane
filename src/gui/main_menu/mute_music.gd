@@ -1,17 +1,24 @@
 extends TextureButton
 
-# normally this should all be done in the main menu gui thing, just running out of time here
+const MUTED_TEXTURE := preload("res://gui/main_menu/muted.png")
+const UNMUTED_TEXTURE := preload("res://gui/main_menu/unmuted.png")
 
-func _on_TextureButton_button_down():
-    if not MusicPlayer.is_muted:
-        MusicPlayer.is_muted = true
-        MusicPlayer.playback(false)
-        texture_normal = load("res://gui/main_menu/muted.png")
-        texture_hover = load("res://gui/main_menu/unmuted.png")
-        texture_pressed = load("res://gui/main_menu/unmuted.png")
+
+func _ready() -> void:
+    _refresh_textures(MusicPlayer.is_muted)
+
+
+func _on_button_down() -> void:
+    var is_muted: bool = MusicPlayer.toggle_mute()
+    _refresh_textures(is_muted)
+
+
+func _refresh_textures(is_muted: bool) -> void:
+    if is_muted:
+        texture_normal = MUTED_TEXTURE
+        texture_hover = UNMUTED_TEXTURE
+        texture_pressed = UNMUTED_TEXTURE
     else:
-        MusicPlayer.is_muted = false
-        MusicPlayer.playback(true)
-        texture_normal = load("res://gui/main_menu/unmuted.png")
-        texture_hover = load("res://gui/main_menu/muted.png")
-        texture_pressed = load("res://gui/main_menu/muted.png")
+        texture_normal = UNMUTED_TEXTURE
+        texture_hover = MUTED_TEXTURE
+        texture_pressed = MUTED_TEXTURE

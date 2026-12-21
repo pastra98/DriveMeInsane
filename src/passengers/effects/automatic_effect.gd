@@ -1,39 +1,34 @@
 class_name AutomaticEffect
-extends Node2D
+extends PassengerEffect
 
-signal change_insanity(amt, reason, is_broadcast)
-@onready var player = $"/root/Main/Level".player
-@onready var car = $"../../.."
+var reason_message: String = ""
+var is_broadcasting: bool = false
 
-var insanity_effect: float
-var message: String
-var is_broadcasting: bool
-var cooldown: int
 
-var is_on_cooldown = false
-
-func _init(reason: String, is_broadcast: bool, insanity_eff: float, cooldown_time: int):
-    message = reason
-    is_broadcasting = is_broadcast
-    insanity_effect = insanity_eff
-    cooldown = cooldown_time
+func _init(message: String, broadcast: bool, delta_amount: float, cooldown: float) -> void:
+    reason_message = message
+    is_broadcasting = broadcast
+    insanity_delta = delta_amount
+    cooldown_seconds = cooldown
+    display_name = "Automatic Effect"
     name = "AutomaticEffect"
 
-func _physics_process(delta):
-    if not is_on_cooldown and car.acceleration != 0: # checks if car is enabled
-        emit_signal("change_insanity", insanity_effect, message, is_broadcasting)
-        # even when it is a broadcast, effect always applies to passenger aswell
+
+func _physics_process(_delta: float) -> void:
+    if not _is_on_cooldown and is_car_active():
+        insanity_triggered.emit(insanity_delta, reason_message, is_broadcasting)
         if is_broadcasting:
-            emit_signal("change_insanity", insanity_effect, message, false)
-        get_node(name + "Timer").start(cooldown)
-        is_on_cooldown = true
+            insanity_triggered.emit(insanity_delta, reason_message, false)
+        start_cooldown()
 
 
-func get_txt_description() -> String:
-    var s = "+" if insanity_effect > 0 else ""
-    var bc = ". Also changes everyone else's insanity" if is_broadcasting else ""
-    return "%s:\n%s%s insanity every %s seconds" % [name, s, insanity_effect, bc]
-
-
-func cooldown_over():
-    is_on_cooldown = false
+func get_description() -> String:
+    var sign_prefix := "+" if insanity_delta > 0.0 else ""
+    var broadcast_suffix := ". Also changes everyone else's insanity." if is_broadcasting else "."
+    return "%s:\n%s%s insanity every %s seconds%s" % [
+        display_name,
+        sign_prefix,
+        _format_number(insanity_delta),
+        _format_number(cooldown_seconds),
+        broadcast_suffix,
+    ]

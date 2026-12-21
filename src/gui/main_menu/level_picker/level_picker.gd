@@ -1,34 +1,26 @@
 extends MarginContainer
 
-signal new_level_picked(lvl_nr)
-@onready var main = get_node("/root/Main")
+signal level_selected(level_number: int)
 
-func _ready():
-    var dir = DirAccess.open("res://environment/levels")
-    if dir == null:
-        push_error("Could not open res://environment/levels")
-        return
-    dir.list_dir_begin()
-    var lvl_nrs = []
-    var file_name = dir.get_next()
-    while file_name != "":
-        if not dir.current_is_dir() and file_name.get_extension() == "tscn":
-            lvl_nrs.append(int(file_name.get_basename().lstrip("Level")))
-        file_name = dir.get_next()
-    lvl_nrs.sort()
-    for lvl_nr in lvl_nrs:
-        var new_button = Button.new()
-        new_button.text = str(lvl_nr)
-        if lvl_nr == 1 or main.completed_lvls.has(lvl_nr - 1): # lvl 1 is unlock, so is any lvl where prev lvl is passed
-            new_button.icon = load("res://gui/main_menu/level_picker/unlocked.png")
+@onready var _main = get_node("/root/Main")
+@onready var _button_list: VBoxContainer = $Panel/VBoxContainer/VBoxContainer
+
+
+func _ready() -> void:
+    var level_numbers: Array[int] = _main.get_available_level_numbers()
+    for level_number in level_numbers:
+        var level_button := Button.new()
+        level_button.text = str(level_number)
+        if level_number == 1 or _main.completed_levels.has(level_number - 1):
+            level_button.icon = load("res://gui/main_menu/level_picker/unlocked.png")
         else:
-            new_button.icon = load("res://gui/main_menu/level_picker/locked.png")
-            new_button.disabled = true
-        new_button.connect("pressed", Callable(self, "level_button_pressed").bind(lvl_nr))
-        $"Panel/VBoxContainer/VBoxContainer".add_child(new_button)
+            level_button.icon = load("res://gui/main_menu/level_picker/locked.png")
+            level_button.disabled = true
+        level_button.pressed.connect(_on_level_button_pressed.bind(level_number))
+        _button_list.add_child(level_button)
 
 
-func level_button_pressed(lvl_nr):
-    MusicPlayer.button_sound()
-    emit_signal("new_level_picked", lvl_nr)
+func _on_level_button_pressed(level_number: int) -> void:
+    MusicPlayer.play_button_click()
+    level_selected.emit(level_number)
     queue_free()

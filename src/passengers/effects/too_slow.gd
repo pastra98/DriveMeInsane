@@ -1,27 +1,33 @@
-class_name TooSlowSensibility
-extends Node2D
+class_name TooSlowEffect
+extends PassengerEffect
 
-signal change_insanity(amt, reason, is_broadcast)
-@onready var player = $"/root/Main/Level".player
+const TICK_INTERVAL: float = 0.2
+const MIN_MOVING_KPH: float = 1.0
 
-var too_slow: int
-var insanity_effect: float
+var speed_threshold_kph: float = 0.0
+var _tick_timer: float = 0.0
 
-var t = 0
 
-func _init(speed_low_tol: int, insanity_eff: float):
-    too_slow = speed_low_tol
-    insanity_effect = insanity_eff
+func _init(speed_threshold: float, delta_amount: float) -> void:
+    speed_threshold_kph = speed_threshold
+    insanity_delta = delta_amount
+    display_name = "Too Slow"
     name = "TooSlow"
 
-func _physics_process(delta):
-    t += delta
-    if t > 0.2:
-        var vel = player.get_current_kph()
-        # prevent exploitation by just standing still
-        if vel > 1 and vel < too_slow:
-            emit_signal("change_insanity", insanity_effect, "Too Slow!!", false)
-        t = 0
 
-func get_txt_description() -> String:
-    return "%s:\n+%s insanity when going under %s kph" % [name, insanity_effect, too_slow]
+func _physics_process(delta: float) -> void:
+    _tick_timer += delta
+    if _tick_timer >= TICK_INTERVAL:
+        _tick_timer = 0.0
+        if is_car_active():
+            var speed_kph := _car.get_speed_kph()
+            if speed_kph > MIN_MOVING_KPH and speed_kph < speed_threshold_kph:
+                insanity_triggered.emit(insanity_delta, "Too slow!!", false)
+
+
+func get_description() -> String:
+    return "%s:\n+%s insanity when going under %s kph." % [
+        display_name,
+        _format_number(insanity_delta),
+        _format_number(speed_threshold_kph),
+    ]

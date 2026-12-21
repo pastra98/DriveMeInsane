@@ -1,34 +1,78 @@
 extends Node2D
 
-var curr_lvl
-# ["ahote", "bjorn", "bob", "hiroshi", "karl", "juan", "karen", "lucy", "martha", "mike", "xiu", "marvin", "karli", "merlin"]
-# var unlocked_passengers = ["bob", "karen", "lucy", "marvin", "bjorn", "martha", "merlin", "karli"]
+const LEVELS_DIR: String = "res://environment/levels"
+const LEVEL_SCENE_PATH_FORMAT: String = "res://environment/levels/Level%d.tscn"
+const MENU_BACKGROUND_SCENE: String = "res://environment/menu_background/MenuBackground.tscn"
 
-var unlocked_passengers = ["bob"]
-var completed_lvls = {}
+var current_level: Level
+var unlocked_passengers: Array[String] = ["bob"]
+var completed_levels: Dictionary = {}
+var total_levels: int = 0
+var is_tutorial_completed: bool = false
 
-var n_lvls = 5 # TODO: this should also be set dynamically, game_over.gd depends on this to show next level
-var is_tutorial_completed = false
 
-func _ready():
+func _ready() -> void:
+    total_levels = get_available_level_numbers().size()
+    return_to_main_menu()
+
+
+func get_available_level_numbers() -> Array[int]:
+    var level_numbers: Array[int] = []
+    var dir := DirAccess.open(LEVELS_DIR)
+    if dir == null:
+        push_error("Could not open levels directory: %s" % LEVELS_DIR)
+        return level_numbers
+
+    dir.list_dir_begin()
+    var file_name := dir.get_next()
+    while file_name != "":
+        if not dir.current_is_dir():
+            var clean_name := file_name.trim_suffix(".remap")
+            if clean_name.begins_with("Level") and clean_name.ends_with(".tscn"):
+                var number_text := clean_name.trim_prefix("Level").trim_suffix(".tscn")
+                if number_text.is_valid_int():
+                    level_numbers.append(number_text.to_int())
+        file_name = dir.get_next()
+    dir.list_dir_end()
+
+    level_numbers.sort()
+    return level_numbers
+
+
+func return_to_main_menu() -> void:
+    _clear_world_children()
+    current_level = null
+    var background_scene := load(MENU_BACKGROUND_SCENE) as PackedScene
+    if background_scene != null:
+        add_child(background_scene.instantiate())
     GuiManager.show_main_menu()
 
 
-func load_level(level_nr):
-    # first remove all children of the main node - thus far should only be level
+func load_level(level_number: int) -> void:
+    _clear_world_children()
+    var level_path := LEVEL_SCENE_PATH_FORMAT % level_number
+    var level_scene := load(level_path) as PackedScene
+    if level_scene == null:
+        push_error("Could not load level scene: %s" % level_path)
+        return
+    current_level = level_scene.instantiate() as Level
+    add_child(current_level)
+    current_level.prepare_level(unlocked_passengers)
+
+
+func on_level_completed(level_number: int, points: int, newly_unlocked: Array[String]) -> void:
+    if completed_levels.has(level_number):
+        if points > completed_levels[level_number]:
+            completed_levels[level_number] = points
+    else:
+        completed_levels[level_number] = points
+
+    for passenger_id in newly_unlocked:
+        if not unlocked_passengers.has(passenger_id):
+            unlocked_passengers.append(passenger_id)
+
+
+func _clear_world_children() -> void:
     for child in get_children():
-        child.free() # can't use queue free cause it won't delete b4 loading next lvl
-    # TODO: maybe at some point replace match statement with a string format that loads scene - keep level names coherent
-    curr_lvl = load("res://environment/levels/Level%s.tscn" % level_nr).instantiate()
-    add_child(curr_lvl)
-    curr_lvl.prepare_level(unlocked_passengers)
-
-
-func _on_level_completed(level_nr: int, pts: int, new_passengers_name: Array):
-    if completed_lvls.has(level_nr): # level already unlocked
-        if completed_lvls[level_nr] < pts:
-            completed_lvls[level_nr] = pts
-    else: # level unlocked first time
-        completed_lvls[level_nr] = pts
-        if new_passengers_name:
-            unlocked_passengers += new_passengers_name
+        remove_child(child)
+        child.queue_free()

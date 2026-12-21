@@ -1,11 +1,16 @@
+class_name PassengerManager
 extends Node2D
 
 
-func _ready():
-    pass # Replace with function body.
+func broadcast_insanity_change(source_passenger: Passenger, delta_insanity: float, reason: String) -> void:
+    for child in get_children():
+        if child is Passenger and child != source_passenger:
+            (child as Passenger).apply_insanity_change(delta_insanity, reason, false)
 
 
-func change_everyones_insanity(responsible_passenger: Passenger, change_by: int, reason: String):
-    for passenger in get_children():
-        if passenger != responsible_passenger:
-            passenger.insanity_change(change_by, reason, false)
+func get_passengers() -> Array[Passenger]:
+    var result: Array[Passenger] = []
+    for child in get_children():
+        if child is Passenger:
+            result.append(child as Passenger)
+    return result

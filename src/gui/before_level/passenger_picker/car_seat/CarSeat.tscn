@@ -41,4 +41,4 @@ text = "Nobody"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[connection signal="button_down" from="RemoveSeat" to="." method="_on_RemoveSeat_button_down"]
+[connection signal="button_down" from="RemoveSeat" to="." method="_on_remove_seat_button_down"]

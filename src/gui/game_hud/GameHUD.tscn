@@ -82,7 +82,7 @@ Top left: Healthbar and your current score.
 
 Top right: Your current passengers and their Rage-O-Meter. Fill it up to get points!
 
-Use the arrow keys or WASD to drive the car, [Space] engages the handbrake (useful for drifting).
+Use the arrow keys or WASD to drive. Ease off the gas or brake before sharp corners, and hold [Space] while turning to drift.
 
 [center] Drive Bob insane by \"speeding\" up to 55kph![/center]"
 fit_content = true

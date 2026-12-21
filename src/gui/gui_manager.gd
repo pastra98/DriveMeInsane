@@ -1,82 +1,98 @@
 extends CanvasLayer
 
-@onready var main = get_node("/root/Main")
-@onready var n_unlock_pass = main.unlocked_passengers.size()
+@onready var _main = get_node("/root/Main")
+@onready var _known_unlocked_count: int = _main.unlocked_passengers.size()
+
+var _active_hud: GameHUD
+
 
 # ---------- MAIN MENU ----------
 
-func show_main_menu():
-    clear_control_children()
-    var bg_scene = load("res://environment/menu_background/MenuBackground.tscn").instantiate()
-    main.add_child(bg_scene)
-    var mm = load("res://gui/main_menu/MainMenu.tscn").instantiate()
-    mm.get_node("LevelPicker").connect("new_level_picked", Callable(main, "load_level"))
-    add_child(mm)
-    
+func show_main_menu() -> void:
+    clear_gui()
+    var main_menu := (load("res://gui/main_menu/MainMenu.tscn") as PackedScene).instantiate()
+    main_menu.get_node("LevelPicker").level_selected.connect(_main.load_level)
+    add_child(main_menu)
+
+
 # ---------- BEFORE LEVEL ----------
 
-func show_passenger_picker(passenger_refs_arr: Array, lvl_info: Dictionary):
-    clear_control_children()
-    var before_level = load("res://gui/before_level/BeforeLevel.tscn").instantiate()
-    add_child(before_level) # needs to be caled b4 adding passengers
-    # pass passenger refs to Picker, TODO: make this more elegant - maybe add script to BeforeLevel scene root
-    before_level.get_node("PassengerPicker").add_passenger_cards(passenger_refs_arr)
-    before_level.get_node("PassengerPicker").connect("level_started", Callable($"/root/Main/Level", "start_level"))
-    # pass level info to info scene
-    before_level.get_node("LevelInfo").setup(lvl_info)
-    # show picker tutorial
-    if not main.is_tutorial_completed:
+func show_passenger_picker(
+    available_passengers: Array[Passenger],
+    level_info: Dictionary,
+    preselected_names: Array[String] = []
+) -> void:
+    clear_gui()
+    var before_level := (load("res://gui/before_level/BeforeLevel.tscn") as PackedScene).instantiate()
+    add_child(before_level)
+
+    var picker := before_level.get_node("PassengerPicker")
+    picker.level_started.connect(_main.current_level.start_level)
+    picker.setup(available_passengers, _main.current_level, preselected_names)
+
+    before_level.get_node("LevelInfo").setup(level_info)
+
+    if not _main.is_tutorial_completed:
         before_level.get_node("PickerTutorial").popup_centered()
+
 
 # ---------- UI WHILE DRIVING IN LEVEL ----------
 
-func show_game_hud(player: Node2D, passenger_refs_arr: Array):
-    # set's up the UI elements needed during gameplay
-    clear_control_children()
-    var hud = load("res://gui/game_hud/GameHUD.tscn").instantiate()
-    add_child(hud) # TODO: consider delegating some stuff to the game HUD scene and add script there?
-    # connect player to player status
-    player.connect("new_health", Callable($"GameHUD/PlayerStatus", "update_health"))
-    player.connect("new_score", Callable($"GameHUD/PlayerStatus", "update_score"))
-    # add the passenger windows
-    for passenger_ref in passenger_refs_arr:
-        var new_passenger_window = load("res://gui/game_hud/passenger_window/PassengerWindow.tscn").instantiate()
-        passenger_ref.connect("new_insanity", Callable(new_passenger_window, "update_insanity"))
-        passenger_ref.connect("new_picture", Callable(new_passenger_window, "update_picture"))
-        $"GameHUD/PassengerContainer".add_child(new_passenger_window)
-        new_passenger_window.update_picture(passenger_ref.imgpath % "happy")
-    # show tutorial if not completed
-    if not main.is_tutorial_completed:
-        var tutorial = hud.get_node("BeforeStartTutorial")
+func show_game_hud(
+    player: Player,
+    level_timer: Timer,
+    passengers: Array[Passenger],
+    passing_score: int
+) -> void:
+    clear_gui()
+    _active_hud = (load("res://gui/game_hud/GameHUD.tscn") as PackedScene).instantiate() as GameHUD
+    add_child(_active_hud)
+    _active_hud.setup(player, level_timer, passengers, passing_score)
+
+    if not _main.is_tutorial_completed:
+        var tutorial := _active_hud.get_node("BeforeStartTutorial") as AcceptDialog
         tutorial.popup_centered()
         get_tree().paused = true
-        while is_instance_valid(tutorial) and tutorial.visible:
+        while is_inside_tree() and is_instance_valid(tutorial) and tutorial.visible:
             await tutorial.visibility_changed
-        get_tree().paused = false
+        if is_inside_tree():
+            get_tree().paused = false
 
-# ---------- LEVEL OVER GUI  ----------
 
-func show_level_over_gui(lvl_nr: int, stars: int, points: int):
-    # first clear the in-game hud
-    clear_control_children()
-    # check if new unlocked passengers and show if this is the case
-    if n_unlock_pass < main.unlocked_passengers.size():
-        var new_ones = main.unlocked_passengers.slice(n_unlock_pass)
-        var unlocker = load("res://gui/game_over/passenger_unlocks/PassengerUnlocks.tscn").instantiate()
-        unlocker.show_passengers(new_ones)
-        add_child(unlocker)
-        n_unlock_pass = main.unlocked_passengers.size()
-        var close_button = unlocker.get_node("Panel/MarginContainer/VBoxContainer/HBoxContainer/CloseWindowButton")
+func mark_countdown_finished() -> void:
+    if is_instance_valid(_active_hud):
+        _active_hud.mark_countdown_finished()
+
+
+# ---------- LEVEL OVER GUI ----------
+
+func show_level_over_gui(level_number: int, stars: int, points: int) -> void:
+    clear_gui()
+
+    if _known_unlocked_count < _main.unlocked_passengers.size():
+        var newly_unlocked: Array = _main.unlocked_passengers.slice(_known_unlocked_count)
+        var unlocks_screen := (load("res://gui/game_over/passenger_unlocks/PassengerUnlocks.tscn") as PackedScene).instantiate()
+        unlocks_screen.show_passengers(newly_unlocked)
+        add_child(unlocks_screen)
+        _known_unlocked_count = _main.unlocked_passengers.size()
+
+        var close_button := unlocks_screen.get_node("Panel/MarginContainer/VBoxContainer/HBoxContainer/CloseWindowButton") as BaseButton
         await close_button.button_down
-        unlocker.queue_free()
-    # then show the game over screen
-    var game_over_screen = load("res://gui/game_over/GameOver.tscn").instantiate()
-    game_over_screen.setup(lvl_nr, stars, main.completed_lvls.has(lvl_nr), points)
+        if not is_inside_tree():
+            return
+        if is_instance_valid(unlocks_screen):
+            remove_child(unlocks_screen)
+            unlocks_screen.queue_free()
+
+    var game_over_screen := (load("res://gui/game_over/GameOver.tscn") as PackedScene).instantiate()
+    game_over_screen.setup(level_number, stars, _main.completed_levels.has(level_number), points)
     add_child(game_over_screen)
+
 
 # ---------- UTILITIES ----------
 
-func clear_control_children():
+func clear_gui() -> void:
+    _active_hud = null
     for child in get_children():
         remove_child(child)
         child.queue_free()

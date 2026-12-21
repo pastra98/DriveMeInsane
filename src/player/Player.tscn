@@ -21,8 +21,8 @@ offsets = PackedFloat32Array( 0.0167598, 0.988827 )
 colors = PackedColorArray( 0.562012, 0.562012, 0.562012, 1, 0.82373, 0.65641, 0.65641, 1 )
 
 [sub_resource type="CapsuleShape2D" id=14]
-radius = 23.2
-height = 213.2
+radius = 23.0
+height = 106.0
 
 [sub_resource type="AtlasTexture" id=16]
 atlas = ExtResource( 4 )
@@ -119,10 +119,10 @@ animations = [ {
 [node name="Player" type="Node2D"]
 script = ExtResource( 1 )
 
-[node name="Car" type="RigidBody2D" parent="."]
+[node name="Car" type="CharacterBody2D" parent="."]
+collision_layer = 1
 collision_mask = 1
-max_contacts_reported = 1
-contact_monitor = true
+motion_mode = 1
 script = ExtResource( 3 )
 
 [node name="Camera2D" type="Camera2D" parent="Car"]
@@ -159,7 +159,14 @@ script = ExtResource( 11 )
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Car"]
 position = Vector2( 0.8, -2.8 )
-scale = Vector2( 1, 0.5 )
+shape = SubResource( 14 )
+
+[node name="DestructibleSensor" type="Area2D" parent="Car"]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Car/DestructibleSensor"]
+position = Vector2( 0.8, -2.8 )
 shape = SubResource( 14 )
 
 [node name="Explosion" type="AnimatedSprite2D" parent="Car"]
@@ -197,4 +204,4 @@ bus = &"Vehicle"
 stream = ExtResource( 7 )
 bus = &"Vehicle"
 
-[connection signal="animation_finished" from="Car/Explosion" to="." method="_on_Explosion_animation_finished"]
+[connection signal="animation_finished" from="Car/Explosion" to="." method="_on_explosion_animation_finished"]

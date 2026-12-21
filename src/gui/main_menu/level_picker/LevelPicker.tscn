@@ -37,7 +37,7 @@ offset_right = 380.0
 offset_bottom = 48.0
 theme_override_fonts/font = ExtResource( 3 )
 theme_override_font_sizes/font_size = 48
-text = "Chose a Level!"
+text = "Choose a Level!"
 horizontal_alignment = 1
 
 [node name="Control" type="Control" parent="Panel/VBoxContainer"]

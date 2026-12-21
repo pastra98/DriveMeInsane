@@ -1,59 +1,64 @@
 extends Control
 
-var level_nr: int
-var achieved_stars: int
-var success: String
+var level_number: int = 0
+var achieved_stars: int = 0
+var is_level_completed: bool = false
 
-@onready var main = get_node("/root/Main")
-@onready var level = get_node("/root/Main/Level")
+@onready var _main = get_node("/root/Main")
 
-func _ready():
-    # check if setup has been called
-    if not level_nr:
-        print("Level must be setup before adding game over screen to tree")
-        breakpoint
-    # show stars, TODO: if really bored, can use tween and transform to make scale effect
-    for _s in achieved_stars:
+
+func _ready() -> void:
+    if level_number <= 0:
+        push_error("GameOver.setup() must be called before adding GameOver to the tree.")
+        return
+
+    var stars_container := $Panel/MarginContainer/VBoxContainer/Stars
+    for star_index in range(achieved_stars):
         await get_tree().create_timer(0.5).timeout
-        var star_tex = $"Panel/MarginContainer/VBoxContainer/Stars".get_child(_s)
-        star_tex.texture = load("res://gui/game_over/star.png")
+        if not is_inside_tree():
+            return
+        var star_texture := stars_container.get_child(star_index) as TextureRect
+        if star_texture != null:
+            star_texture.texture = load("res://gui/game_over/star.png")
         $StarSound.play()
-    # hide next level if this is last level
-    if level_nr == main.n_lvls:
-        $"Panel/MarginContainer/VBoxContainer/NextLevel".hide()
-        if success == "completed": # normally this should be a boolean but I can't give a crap anymore
-            await get_tree().create_timer(2).timeout
-            $"EndGamePopup".popup_centered()
+
+    if level_number == _main.total_levels:
+        $Panel/MarginContainer/VBoxContainer/NextLevel.hide()
+        if is_level_completed:
+            await get_tree().create_timer(2.0).timeout
+            if not is_inside_tree():
+                return
+            $EndGamePopup.popup_centered()
 
 
-func setup(lvl_nr: int, stars: int, next_lvl_unlock: bool, points: int):
+func setup(target_level_number: int, stars: int, next_level_unlocked: bool, points: int) -> void:
+    level_number = target_level_number
     achieved_stars = stars
-    level_nr = lvl_nr
-    # hide next level button if not unlocked
-    var buttons = $"Panel/MarginContainer/VBoxContainer"
-    if not next_lvl_unlock:
-        buttons.get_node("NextLevel").hide()
-    # TODO: show text info etc based on lvl_passed
-    success = "completed" if stars > 0 else "failed"
-    buttons.get_node("Text").text = "Lvl %s!" % success
-    buttons.get_node("Points").text = str(points)
+    is_level_completed = stars > 0
+
+    var container := $Panel/MarginContainer/VBoxContainer
+    if not next_level_unlocked:
+        container.get_node("NextLevel").hide()
+
+    var status_text := "completed" if is_level_completed else "failed"
+    container.get_node("Text").text = "Lvl %s!" % status_text
+    container.get_node("Points").text = str(points)
 
 
-
-func _on_NextLevel_button_down():
-    MusicPlayer.button_sound()
-    main.load_level(level_nr + 1)
+func _on_next_level_button_down() -> void:
+    MusicPlayer.play_button_click()
+    _main.load_level(level_number + 1)
     queue_free()
 
 
-func _on_MainMenu_button_down():
-    MusicPlayer.button_sound()
-    GuiManager.show_main_menu()
+func _on_main_menu_button_down() -> void:
+    MusicPlayer.play_button_click()
+    _main.return_to_main_menu()
     queue_free()
 
 
-func _on_Restart_button_down():
-    MusicPlayer.button_sound()
-    level.restart_level()
+func _on_restart_button_down() -> void:
+    MusicPlayer.play_button_click()
+    if _main.current_level != null:
+        _main.current_level.restart_level()
     queue_free()
-

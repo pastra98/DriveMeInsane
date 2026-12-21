@@ -132,5 +132,5 @@ offset_bottom = 30.0
 custom_minimum_size = Vector2( 280, 0 )
 size_flags_horizontal = 3
 
-[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/BackToMain" to="." method="_on_BackToMain_button_down"]
-[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/StartLevel" to="." method="_on_StartLevel_button_down"]
+[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/BackToMain" to="." method="_on_back_to_main_button_down"]
+[connection signal="button_down" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/StartLevel" to="." method="_on_start_level_button_down"]

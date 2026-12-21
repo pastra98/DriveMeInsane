@@ -1,47 +1,51 @@
-class_name TooCloseSensibility
-extends Area2D
+class_name TooCloseEffect
+extends PassengerEffect
 
-signal change_insanity(amt, reason, is_broadcast)
-@onready var player = $"/root/Main/Level".player
+var speed_threshold_kph: float = 0.0
+var collider_scale: float = 1.0
+var _detection_area: Area2D
 
-var too_fast: int
-var coll_size_mult: float
 
-var collider: CollisionShape2D
-
-var insanity_effect: float
-var cooldown: int
-var is_on_cooldown = false
-
-func _init(speed_tol: int, coll_s_mult: float, insanity_eff: float, cooldown_time: int):
-    too_fast = speed_tol
-    coll_size_mult = coll_s_mult
-    insanity_effect = insanity_eff
-    connect("body_entered", Callable(self, "_on_body_entered"))
-    cooldown = cooldown_time
+func _init(speed_threshold: float, scale_multiplier: float, delta_amount: float, cooldown: float) -> void:
+    speed_threshold_kph = speed_threshold
+    collider_scale = scale_multiplier
+    insanity_delta = delta_amount
+    cooldown_seconds = cooldown
+    display_name = "Too Close"
     name = "TooClose"
 
-func _ready():
-    # if the collider needs to be visualized, this can be enabled in the debug menu
-    var capsule_shape = CapsuleShape2D.new()
-    capsule_shape.height = 40 * coll_size_mult
-    capsule_shape.radius = 10 * coll_size_mult
-    collider = CollisionShape2D.new()
-    collider.shape = capsule_shape
-    collider.name = "TooCloseCollider"
-    add_child(collider)
 
-func _on_body_entered(body:Node):
-    if body.is_in_group("static_env") and player.get_current_kph() > too_fast and not is_on_cooldown:
-        emit_signal("change_insanity", insanity_effect, "Too close!!", false)
-        get_node(name + "Timer").start(cooldown)
-        is_on_cooldown = true
+func _ready() -> void:
+    _detection_area = Area2D.new()
+    _detection_area.name = "DetectionArea"
 
+    var capsule_shape := CapsuleShape2D.new()
+    capsule_shape.height = 40.0 * collider_scale
+    capsule_shape.radius = 10.0 * collider_scale
 
-func get_txt_description() -> String:
-    return "%s:\n+%s insanity when close to other objects and going faster than %s kph" % [name, insanity_effect, too_fast]
-    # TODO: need better descriptions
+    var collision_shape := CollisionShape2D.new()
+    collision_shape.name = "TooCloseCollider"
+    collision_shape.shape = capsule_shape
+
+    _detection_area.add_child(collision_shape)
+    _detection_area.body_entered.connect(_on_body_entered)
+    add_child(_detection_area)
 
 
-func cooldown_over():
-    is_on_cooldown = false
+func _on_body_entered(body: Node) -> void:
+    if (
+        body.is_in_group("static_env")
+        and is_car_active()
+        and _car.get_speed_kph() > speed_threshold_kph
+        and not _is_on_cooldown
+    ):
+        insanity_triggered.emit(insanity_delta, "Too close!!", false)
+        start_cooldown()
+
+
+func get_description() -> String:
+    return "%s:\n+%s insanity when close to objects over %s kph." % [
+        display_name,
+        _format_number(insanity_delta),
+        _format_number(speed_threshold_kph),
+    ]

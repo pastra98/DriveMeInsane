@@ -98,4 +98,4 @@ custom_minimum_size = Vector2( 140, 24 )
 size_flags_horizontal = 4
 text = "seat in car"
 
-[connection signal="button_down" from="Panel/TopVBox/AddToCar" to="." method="_on_AddToCar_button_down"]
+[connection signal="button_down" from="Panel/TopVBox/AddToCar" to="." method="_on_add_to_car_button_down"]

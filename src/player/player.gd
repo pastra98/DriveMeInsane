@@ -1,47 +1,57 @@
+class_name Player
 extends Node2D
 
-signal new_health(health_lvl)
-signal new_score(score_pts)
-signal player_dead
+signal health_changed(new_health: float)
+signal score_changed(new_score: int)
+signal died
 
-const LV_TO_KPH = 0.1 # see google drive doc for how this value was derived
+var health: float = 100.0
+var score: int = 0
+var _is_dead: bool = false
 
-var health = 100
-var score = 0
-@onready var passengers = $Car/PassengerManager
+@onready var car: Car = $Car
+@onready var passenger_manager: PassengerManager = $Car/PassengerManager
+@onready var _explosion: AnimatedSprite2D = $Car/Explosion
+@onready var _car_sprite: Sprite2D = $Car/Sprite2D
 
-func _ready():
-    $"Car".connect("damage_taken", Callable(self, "take_damage"))
+
+func _ready() -> void:
+    car.damage_taken.connect(take_damage)
 
 
 func get_current_kph() -> int:
-    return int($"Car".linear_velocity.length() * LV_TO_KPH)
+    return int(car.get_speed_kph())
 
 
-func take_damage(damage):
-    health = max(0, health - damage)
-    emit_signal("new_health", health)
-    # play sounds and animations depending on damage level here
-    if health == 0:
+func take_damage(amount: float) -> void:
+    if _is_dead or amount <= 0.0:
+        return
+    health = maxf(0.0, health - amount)
+    health_changed.emit(health)
+    if health <= 0.0:
+        _is_dead = true
         score = 0
+        score_changed.emit(score)
         explode()
-        await get_tree().create_timer(2).timeout # wait
-        emit_signal("player_dead")
-    
-
-func _on_raging_passenger(pass_name, rage_pts):
-    # not sure if we actually need pass_name, other things can happen here to
-    score += rage_pts
-    emit_signal("new_score", score)
+        await get_tree().create_timer(2.0).timeout
+        if is_inside_tree():
+            died.emit()
 
 
-func explode():
-    $"Car".disable()
-    $"Car/Explosion".show() 
-    $"Car/Explosion".play()
-    $"Car/Sprite2D".hide()
+func on_passenger_raging(_passenger_name: String, rage_points: int) -> void:
+    if _is_dead:
+        return
+    score += rage_points
+    score_changed.emit(score)
 
 
-func _on_Explosion_animation_finished():
-    $"Car/Explosion".stop()
-    $"Car/Explosion".hide()
+func explode() -> void:
+    car.stop_and_disable()
+    _explosion.show()
+    _explosion.play()
+    _car_sprite.hide()
+
+
+func _on_explosion_animation_finished() -> void:
+    _explosion.stop()
+    _explosion.hide()

@@ -3,12 +3,12 @@
 [ext_resource path="res://environment/tilemaps/Map.tscn" type="PackedScene" id=1]
 
 [node name="Level" instance=ExtResource( 1 )]
-level_nr = 1
+level_number = 1
 points_1_star = 1
 points_2_stars = 2
 points_3_stars = 3
 time_to_complete = 60
-unlocks_passengers = [ "martha", "juan" ]
+unlocks_passengers = Array[String]([ "martha", "juan" ])
 
 [node name="PlayerPos" type="Marker2D" parent="." index="2"]
 position = Vector2( -3110, 773 )

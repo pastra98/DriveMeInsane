@@ -1,178 +1,211 @@
 class_name Passenger
 extends Node2D
 
-signal new_insanity(amt, reason)
-signal passenger_raging(pass_name, rage_pts)
-signal new_picture(imgpath)
+signal insanity_changed(new_insanity: float, delta: float, reason: String)
+signal raging_started(passenger_name: String, points: int)
+signal portrait_changed(texture_path: String)
 
-# base properties of passenger set by config - passenger name becomes node name
-var insanity: float
-var rage_points: int
-var rage_cooldown_sec: int
-var lore: String
-# those are derived from the ressource_path
-var soundpath: String
-var imgpath: String
+const INSANITY_THRESHOLDS: Array[float] = [25.0, 50.0, 75.0, 100.0]
+const STAGE_PORTRAITS: Array[String] = ["happy", "happy", "unhappy", "angry"]
 
-const INSANITY_LEVELS = [25, 50, 75, 100]
-var insanity_lvl = 0
+var passenger_id: String = ""
+var insanity: float = 0.0
+var rage_points: int = 0
+var rage_cooldown_seconds: float = 0.0
+var lore: String = ""
+var image_path_template: String = ""
+var sound_path_template: String = ""
 
-var raging = false
-var rage_timer: Timer
-var sound_player: AudioStreamPlayer
+var insanity_stage: int = 0
+var is_raging: bool = false
+var effects: Array[PassengerEffect] = []
 
-var sensibilities = []
-
-func _init(pass_name: String):
-    name = pass_name
-    load_passenger_config(pass_name)
-    # set up rage timer
-    rage_timer = Timer.new()
-    rage_timer.name = "RageTimer"
-    rage_timer.connect("timeout", Callable(self, "_on_rage_cooldown_finished"))
-    add_child(rage_timer)
-    # set up audio player
-    sound_player = AudioStreamPlayer.new()
-    sound_player.name = "SoundPlayer"
-    sound_player.bus = &"Voices"
-    add_child(sound_player)
+var _rage_timer: Timer
+var _sound_player: AudioStreamPlayer
+var _bound_car: Car
 
 
-func insanity_change(change_by, reason, is_broadcast):
-    # if it is a broadcast, it should only affect other passengers
+func _init(id: String = "") -> void:
+    _rage_timer = Timer.new()
+    _rage_timer.name = "RageTimer"
+    _rage_timer.one_shot = true
+    _rage_timer.timeout.connect(_on_rage_cooldown_finished)
+    add_child(_rage_timer)
+
+    _sound_player = AudioStreamPlayer.new()
+    _sound_player.name = "SoundPlayer"
+    _sound_player.bus = &"Voices"
+    add_child(_sound_player)
+
+    if not id.is_empty():
+        passenger_id = id
+        name = id
+        _load_config(id)
+
+
+func _enter_tree() -> void:
+    var parent := get_parent()
+    if parent is PassengerManager:
+        var grand_parent := parent.get_parent()
+        if grand_parent is Car:
+            bind_car(grand_parent as Car)
+
+
+func bind_car(target_car: Car) -> void:
+    _bound_car = target_car
+    for effect in effects:
+        effect.bind_context(self, _bound_car)
+
+
+func apply_insanity_change(delta: float, reason: String, is_broadcast: bool = false) -> void:
     if is_broadcast:
-        get_parent().change_everyones_insanity(self, change_by, reason)
+        var parent := get_parent()
+        if parent is PassengerManager:
+            (parent as PassengerManager).broadcast_insanity_change(self, delta, reason)
         return
-    # do not register any insanity changes while raging
-    if raging:
-        return 
-    insanity = clamp(insanity + change_by, 0.0, 100.0)
-    emit_signal("new_insanity", insanity, reason)
-    #  figure out insanity lvl
-    var i = 0
-    for lvl in INSANITY_LEVELS:
-        if insanity < lvl:
+
+    if is_raging:
+        return
+
+    insanity = clampf(insanity + delta, 0.0, 100.0)
+    insanity_changed.emit(insanity, delta, reason)
+
+    var new_stage := _calculate_insanity_stage(insanity)
+    var previous_stage := insanity_stage
+    insanity_stage = new_stage
+
+    if new_stage > previous_stage and delta > 0.0:
+        scream(new_stage)
+
+    if new_stage >= INSANITY_THRESHOLDS.size():
+        start_rage()
+        return
+
+    if new_stage != previous_stage:
+        portrait_changed.emit(get_portrait_path(STAGE_PORTRAITS[new_stage]))
+
+
+func _calculate_insanity_stage(value: float) -> int:
+    var stage := 0
+    for threshold in INSANITY_THRESHOLDS:
+        if value < threshold:
             break
-        i += 1
-    # check if new insanity lvl is higher than prev one
-    if i > insanity_lvl:
-        insanity_lvl = i
-        if change_by > 0: # only scream when insanity increases
-            scream(insanity_lvl)
-        if insanity_lvl == 4:
-            rage()
-            insanity_lvl = -1
-            return
-        # don't change image after max inanity
-        emit_signal("new_picture", imgpath % [["happy", "happy", "unhappy", "angry"][insanity_lvl]])
+        stage += 1
+    return stage
 
 
-func load_passenger_config(pass_name: String):
-    var config = ConfigFile.new()
-    # try to open the specified file, break execution if it doesn't exist
-    var err = config.load("res://passengers/ressources/%s/%s.cfg" % [pass_name, pass_name])
-    if err == OK:
-        set_passenger_basics(config)
-        set_passenger_sensibilities(config)
-    else:
-        push_error("Could not load config, error code: %d" % err); breakpoint
+func _load_config(id: String) -> void:
+    var config := ConfigFile.new()
+    var config_path := "res://passengers/ressources/%s/%s.cfg" % [id, id]
+    var err := config.load(config_path)
+    if err != OK:
+        push_error("Could not load passenger config '%s' (error code: %d)" % [config_path, err])
+        return
+    _apply_basic_config(config)
+    _apply_effects_config(config)
 
 
-func set_passenger_basics(conf: ConfigFile):
-    insanity = conf.get_value("Basics", "start_insanity")
-    name = conf.get_value("Basics", "name")
-    lore = conf.get_value("Basics", "lore")
-    rage_points = conf.get_value("Basics", "rage_points")
-    rage_cooldown_sec = conf.get_value("Basics", "rage_cooldown_sec")
-    var ressource_path = conf.get_value("Basics", "ressource_path")
-    imgpath = ressource_path + name.to_lower() + "_%s.png"
-    soundpath = ressource_path + name.to_lower() + "_scream_%s.wav"
+func _apply_basic_config(config: ConfigFile) -> void:
+    insanity = float(config.get_value("Basics", "start_insanity", 0.0))
+    name = str(config.get_value("Basics", "name", passenger_id))
+    lore = str(config.get_value("Basics", "lore", ""))
+    rage_points = int(config.get_value("Basics", "rage_points", 1))
+    rage_cooldown_seconds = float(config.get_value("Basics", "rage_cooldown_sec", 3.0))
+    var resource_path := str(config.get_value("Basics", "ressource_path", ""))
+    var lower_name := name.to_lower()
+    image_path_template = resource_path + lower_name + "_%s.png"
+    sound_path_template = resource_path + lower_name + "_scream_%s.wav"
+    insanity_stage = _calculate_insanity_stage(insanity)
 
 
-func set_passenger_sensibilities(conf: ConfigFile):
-    for section in conf.get_sections():
-        var new_sensibility
+func _apply_effects_config(config: ConfigFile) -> void:
+    for section in config.get_sections():
+        var effect: PassengerEffect = null
         match section:
             "TooCloseSensibility":
-                new_sensibility = TooCloseSensibility.new(
-                    conf.get_value(section, "too_fast"),
-                    conf.get_value(section, "coll_size_mult"),
-                    conf.get_value(section, "insanity_effect"),
-                    conf.get_value(section, "cooldown")
-                    )
+                effect = TooCloseEffect.new(
+                    float(config.get_value(section, "too_fast")),
+                    float(config.get_value(section, "coll_size_mult")),
+                    float(config.get_value(section, "insanity_effect")),
+                    float(config.get_value(section, "cooldown"))
+                )
             "TooFastSensibility":
-                new_sensibility = TooFastSensibility.new(
-                    conf.get_value(section, "too_fast"),
-                    conf.get_value(section, "insanity_effect")
-                    )
+                effect = TooFastEffect.new(
+                    float(config.get_value(section, "too_fast")),
+                    float(config.get_value(section, "insanity_effect"))
+                )
             "TooSlowSensibility":
-                new_sensibility = TooSlowSensibility.new(
-                    conf.get_value(section, "too_slow"),
-                    conf.get_value(section, "insanity_effect")
-                    )
+                effect = TooSlowEffect.new(
+                    float(config.get_value(section, "too_slow")),
+                    float(config.get_value(section, "insanity_effect"))
+                )
             "AutomaticEffect":
-                new_sensibility = AutomaticEffect.new(
-                    conf.get_value(section, "message"),
-                    conf.get_value(section, "is_broadcasting"),
-                    conf.get_value(section, "insanity_effect"),
-                    conf.get_value(section, "cooldown")
-                    )
+                effect = AutomaticEffect.new(
+                    str(config.get_value(section, "message")),
+                    bool(config.get_value(section, "is_broadcasting")),
+                    float(config.get_value(section, "insanity_effect")),
+                    float(config.get_value(section, "cooldown"))
+                )
             "RelaxationFart":
-                new_sensibility = RelaxationFart.new(
-                    conf.get_value(section, "insanity_effect"),
-                    conf.get_value(section, "cooldown")
-                    )
+                effect = RelaxationFartEffect.new(
+                    float(config.get_value(section, "insanity_effect")),
+                    float(config.get_value(section, "cooldown"))
+                )
             "DriftHater":
-                new_sensibility = DriftHater.new(
-                    conf.get_value(section, "insanity_effect")
-                    )
+                effect = DriftHaterEffect.new(
+                    float(config.get_value(section, "insanity_effect"))
+                )
             "AllGasNoBrakes":
-                new_sensibility = AllGasNoBrakes.new(
-                    conf.get_value(section, "insanity_required")
-                    )
-                connect("new_insanity", Callable(new_sensibility, "_on_new_insanity"))
+                effect = ThrottleLockEffect.new(
+                    float(config.get_value(section, "insanity_required"))
+                )
             "InsanityScream":
-                new_sensibility = InsanityScream.new(
-                    conf.get_value(section, "insanity_effect")
-                    )
-                connect("passenger_raging", Callable(new_sensibility, "_on_passenger_raging")) # connect signal to sensibility
+                effect = InsanityScreamEffect.new(
+                    float(config.get_value(section, "insanity_effect"))
+                )
             "HatesRed":
-                new_sensibility = HatesRed.new(
-                    conf.get_value(section, "insanity_effect"),
-                    conf.get_value(section, "cooldown")
-                    )
-        if new_sensibility: # make sure the section that was read was a sensibility, not e.g. basics
-            if new_sensibility.has_method("cooldown_over"):
-                # add cooldown timer as child to every sensibility
-                var cooldown_timer = Timer.new()
-                cooldown_timer.name = new_sensibility.name + "Timer"
-                cooldown_timer.connect("timeout", Callable(new_sensibility, "cooldown_over"))
-                new_sensibility.add_child(cooldown_timer)
-            if new_sensibility.has_signal("change_insanity"):
-                new_sensibility.connect("change_insanity", Callable(self, "insanity_change"))
-            add_child(new_sensibility)
-            sensibilities.append(new_sensibility)
+                effect = HatesRedEffect.new(
+                    float(config.get_value(section, "insanity_effect")),
+                    float(config.get_value(section, "cooldown"))
+                )
+        if effect != null:
+            effect.insanity_triggered.connect(apply_insanity_change)
+            add_child(effect)
+            effects.append(effect)
 
 
-func get_sensibilities_txt():
-    var txt = "+%s rage points\n\n" % rage_points
-    for sensibility in sensibilities:
-        txt = txt + "- " + sensibility.get_txt_description() + "\n"
-    return txt
+func get_portrait_path(mood: String = "happy") -> String:
+    return image_path_template % [mood]
 
 
-func rage():
-    emit_signal("passenger_raging", name, rage_points)
-    rage_timer.start(rage_cooldown_sec)
-    raging = true
+func get_effects_description() -> String:
+    var text := "+%d rage points\n\n" % rage_points
+    for effect in effects:
+        text += "- " + effect.get_description() + "\n"
+    return text
 
 
-func scream(rage_lvl: int):
-    sound_player.stream = load(soundpath % [rage_lvl])
-    sound_player.play()
+func start_rage() -> void:
+    is_raging = true
+    raging_started.emit(name, rage_points)
+    _rage_timer.start(rage_cooldown_seconds)
 
 
-func _on_rage_cooldown_finished():
-    rage_timer.stop()
-    raging = false
-    insanity_change(-100, "Ok, drive careful now", false)
+func play_sound(stream: AudioStream) -> void:
+    if stream == null:
+        return
+    _sound_player.stream = stream
+    _sound_player.play()
+
+
+func scream(stage: int) -> void:
+    var stream := load(sound_path_template % [stage]) as AudioStream
+    play_sound(stream)
+
+
+func _on_rage_cooldown_finished() -> void:
+    is_raging = false
+    insanity = 0.0
+    insanity_stage = 0
+    insanity_changed.emit(0.0, -100.0, "Ok, drive careful now")
+    portrait_changed.emit(get_portrait_path("happy"))

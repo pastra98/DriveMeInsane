@@ -1,21 +1,29 @@
+class_name CarSeat
 extends VBoxContainer
 
-signal passenger_removed_from_player(pass_ref, seat_name)
+signal passenger_removed(passenger: Passenger, seat_name: String)
 
-var passenger_ref: Passenger
-
-func _ready():
-    pass
-
-func _on_RemoveSeat_button_down():
-    if passenger_ref != null:
-        $Label.text = "Nobody"
-        $RemoveSeat.texture_normal = load("res://passengers/ressources/nobody.png")
-        emit_signal("passenger_removed_from_player", passenger_ref, name)
-        passenger_ref = null
+var assigned_passenger: Passenger
 
 
-func update_seat(passenger_instance):
-    passenger_ref = passenger_instance
-    $Label.text = passenger_ref.name
-    $RemoveSeat.texture_normal = load(passenger_ref.imgpath % "happy")
+func is_occupied() -> bool:
+    return assigned_passenger != null
+
+
+func assign_passenger(passenger: Passenger) -> void:
+    assigned_passenger = passenger
+    $Label.text = passenger.name
+    $RemoveSeat.texture_normal = load(passenger.get_portrait_path("happy"))
+
+
+func clear_seat() -> void:
+    assigned_passenger = null
+    $Label.text = "Nobody"
+    $RemoveSeat.texture_normal = load("res://passengers/ressources/nobody.png")
+
+
+func _on_remove_seat_button_down() -> void:
+    if assigned_passenger != null:
+        var removed_passenger := assigned_passenger
+        clear_seat()
+        passenger_removed.emit(removed_passenger, name)
