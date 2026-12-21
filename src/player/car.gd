@@ -3,8 +3,11 @@ extends CharacterBody2D
 
 signal damage_taken(amount: float)
 signal destructible_hit(destructible: Node)
+signal crashed(impact_info: Dictionary)
 
 const PIXELS_PER_SEC_TO_KPH: float = 0.1
+const MAX_COLLISION_ITERATIONS: int = 4
+const IMPACT_PARTICLE_POOL_SIZE: int = 3
 
 # Audio gain ranges (linear 0..1; bus levels set in default_bus_layout.tres)
 const ENGINE_MIN_GAIN: float = 0.25
@@ -13,6 +16,10 @@ const TIRE_MIN_GAIN: float = 0.2
 const TIRE_MAX_GAIN: float = 0.75
 const CRASH_MIN_GAIN: float = 0.35
 const CRASH_MAX_GAIN: float = 1.6
+const BUMP_MIN_GAIN: float = 0.16
+const BUMP_MAX_GAIN: float = 0.34
+const GLASS_MIN_GAIN: float = 0.55
+const GLASS_MAX_GAIN: float = 1.1
 
 @export_group("Engine & Braking")
 @export var max_forward_speed: float = 780.0
@@ -48,13 +55,35 @@ const CRASH_MAX_GAIN: float = 1.6
 @export_group("Camera")
 @export var camera_lookahead_distance: float = 190.0
 @export var camera_lookahead_smoothing: float = 3.2
+@export var max_camera_shake_offset: float = 24.0
+@export var camera_trauma_decay: float = 2.6
 
-@export_group("Collisions & Damage")
-@export var min_damage_impact_speed: float = 150.0
-@export var damage_per_impact_speed: float = 0.045
-@export var max_single_hit_damage: float = 35.0
-@export var damage_cooldown_seconds: float = 0.25
-@export var wall_bounce_restitution: float = 0.22
+@export_group("Crash Physics")
+@export var car_length: float = 106.0
+@export var car_width: float = 46.0
+@export var crash_inertia_scale: float = 1.5
+@export var wall_restitution: float = 0.25
+@export var wall_friction: float = 0.25
+@export var shrub_restitution: float = 0.12
+@export var shrub_friction: float = 0.45
+@export var restitution_min_speed: float = 60.0
+@export var restitution_full_speed: float = 180.0
+@export var max_crash_angular_speed: float = 5.5
+@export var crash_angular_damping: float = 7.0
+@export var crash_traction_grip: float = 3.5
+@export var crash_recovery_rate: float = 2.8
+@export var scrape_min_speed: float = 180.0
+@export var wall_scrape_drag: float = 240.0
+
+@export_group("Damage System")
+@export var safe_impact_speed: float = 140.0
+@export var damage_at_max_speed: float = 55.0
+@export var damage_exponent: float = 1.85
+@export var max_single_hit_damage: float = 65.0
+@export var shrub_damage_multiplier: float = 0.65
+@export var impact_merge_window: float = 0.25
+@export var heavy_crash_damage_threshold: float = 18.0
+@export var min_bump_feedback_speed: float = 60.0
 
 var _driving_enabled: bool = false
 var _is_stopped: bool = false
@@ -66,12 +95,26 @@ var _is_drifting: bool = false
 var _is_reversing: bool = false
 var _current_slip_angle_deg: float = 0.0
 
-var _damage_cooldown: float = 0.0
+var _crash_angular_velocity: float = 0.0
+var _crash_recovery: float = 0.0
+var _impact_window_timer: float = 0.0
+var _impact_window_peak_damage: float = 0.0
+var _bump_sound_cooldown: float = 0.0
+var _scrape_spark_cooldown: float = 0.0
+var _last_wall_normal: Vector2 = Vector2.ZERO
+var _wall_contact_grace: float = 0.0
+
+var _camera_lookahead_offset: Vector2 = Vector2.ZERO
+var _camera_trauma: float = 0.0
+var _impact_particle_pool: Array[CPUParticles2D] = []
+var _impact_particle_index: int = 0
+
 var _sound_rng := RandomNumberGenerator.new()
 
 @onready var _engine_sound: AudioStreamPlayer = $Sounds/Engine
 @onready var _tire_sound: AudioStreamPlayer = $Sounds/Tires
 @onready var _crash_sounds_container: Node2D = $Sounds/Crashes
+@onready var _crash_glass_sound: AudioStreamPlayer = get_node_or_null("Sounds/Crashes/CrashGlass")
 @onready var _destructible_sensor: Area2D = $DestructibleSensor
 @onready var _camera: Camera2D = $Camera2D
 
@@ -81,6 +124,7 @@ func _ready() -> void:
     _engine_sound.volume_linear = ENGINE_MIN_GAIN
     _tire_sound.volume_linear = 0.0
     _tire_sound.stream_paused = true
+    _init_impact_particles()
     if _destructible_sensor != null and not _destructible_sensor.body_entered.is_connected(_on_destructible_sensor_body_entered):
         _destructible_sensor.body_entered.connect(_on_destructible_sensor_body_entered)
 
@@ -90,11 +134,7 @@ func set_driving_enabled(enabled: bool) -> void:
         return
     _driving_enabled = enabled
     if not enabled:
-        _is_drifting = false
-        _is_reversing = false
-        _drift_amount = 0.0
-        _steer_input = 0.0
-        _current_slip_angle_deg = 0.0
+        _reset_motion_state()
 
 
 func is_driving_enabled() -> bool:
@@ -104,14 +144,24 @@ func is_driving_enabled() -> bool:
 func stop_and_disable() -> void:
     _driving_enabled = false
     _is_stopped = true
+    _reset_motion_state()
+    _engine_sound.stop()
+    _tire_sound.stream_paused = true
+    _tire_sound.volume_linear = 0.0
+
+
+func _reset_motion_state() -> void:
     _is_drifting = false
     _is_reversing = false
     _drift_amount = 0.0
     _steer_input = 0.0
     _current_slip_angle_deg = 0.0
-    _engine_sound.stop()
-    _tire_sound.stream_paused = true
-    _tire_sound.volume_linear = 0.0
+    _crash_angular_velocity = 0.0
+    _crash_recovery = 0.0
+    _impact_window_timer = 0.0
+    _impact_window_peak_damage = 0.0
+    _last_wall_normal = Vector2.ZERO
+    _wall_contact_grace = 0.0
 
 
 func set_throttle_lock(source: Object, locked: bool) -> void:
@@ -152,8 +202,127 @@ func is_drifting() -> bool:
     return _is_drifting
 
 
+func add_camera_trauma(amount: float) -> void:
+    _camera_trauma = clampf(_camera_trauma + amount, 0.0, 1.0)
+
+
+func get_moment_of_inertia() -> float:
+    return ((car_length * car_length + car_width * car_width) / 12.0) * crash_inertia_scale
+
+
+func compute_impact_damage(effective_impact_speed: float, damage_multiplier: float = 1.0) -> float:
+    if effective_impact_speed <= safe_impact_speed:
+        return 0.0
+    var norm := (effective_impact_speed - safe_impact_speed) / maxf(1.0, max_forward_speed - safe_impact_speed)
+    var raw := damage_at_max_speed * pow(norm, damage_exponent) * damage_multiplier
+    if raw < 1.0:
+        return 0.0
+    return minf(raw, max_single_hit_damage)
+
+
+func compute_collision_response(
+    vel: Vector2,
+    omega: float,
+    contact_offset: Vector2,
+    normal: Vector2,
+    surface_props: Dictionary
+) -> Dictionary:
+    var n := normal.normalized()
+    var r := contact_offset
+    var inertia := get_moment_of_inertia()
+    var v_contact := vel + Vector2(-omega * r.y, omega * r.x)
+    var v_n := v_contact.dot(n)
+
+    if v_n >= 0.0:
+        return {
+            "velocity": vel,
+            "delta_omega": 0.0,
+            "approach_speed": 0.0,
+            "tangent_speed": (v_contact - n * v_n).length(),
+            "effective_impact_speed": 0.0,
+            "effective_mass": 1.0,
+            "normal_impulse": 0.0,
+            "damage": 0.0,
+            "severity": 0.0,
+        }
+
+    var v_approach := -v_n
+    var r_cross_n := r.x * n.y - r.y * n.x
+    var inv_m_eff := 1.0 + (r_cross_n * r_cross_n) / inertia
+    var m_eff := 1.0 / inv_m_eff
+
+    var rest_t := clampf(
+        (v_approach - restitution_min_speed) / maxf(1.0, restitution_full_speed - restitution_min_speed),
+        0.0,
+        1.0
+    )
+    rest_t = rest_t * rest_t * (3.0 - 2.0 * rest_t)
+    var restitution := float(surface_props.get("restitution", wall_restitution)) * rest_t
+
+    var j_n := (1.0 + restitution) * v_approach * m_eff
+    var new_vel := vel + n * j_n
+    var delta_omega := (r_cross_n * j_n) / inertia
+
+    var v_tan_vec := v_contact - n * v_n
+    var v_tan := v_tan_vec.length()
+    if v_tan > 0.001:
+        var tan_dir := v_tan_vec / v_tan
+        var r_cross_t := r.x * tan_dir.y - r.y * tan_dir.x
+        var k_t := 1.0 + (r_cross_t * r_cross_t) / inertia
+        var j_t := minf(float(surface_props.get("friction", wall_friction)) * j_n, v_tan / k_t)
+        new_vel -= tan_dir * j_t
+
+    if new_vel.length() > max_forward_speed:
+        new_vel = new_vel.normalized() * max_forward_speed
+
+    var v_eff := v_approach * sqrt(m_eff)
+    var damage := compute_impact_damage(v_eff, float(surface_props.get("damage_multiplier", 1.0)))
+    var severity := clampf(v_eff / maxf(1.0, max_forward_speed), 0.0, 1.0)
+
+    return {
+        "velocity": new_vel,
+        "delta_omega": delta_omega,
+        "approach_speed": v_approach,
+        "tangent_speed": v_tan,
+        "effective_impact_speed": v_eff,
+        "effective_mass": m_eff,
+        "normal_impulse": j_n,
+        "damage": damage,
+        "severity": severity,
+    }
+
+
+func apply_impact_window_damage(raw_damage: float) -> float:
+    if raw_damage <= 0.0:
+        return 0.0
+    if _impact_window_timer > 0.0:
+        if raw_damage > _impact_window_peak_damage:
+            var delta_damage := raw_damage - _impact_window_peak_damage
+            _impact_window_peak_damage = raw_damage
+            _impact_window_timer = impact_merge_window
+            return delta_damage
+        return 0.0
+    _impact_window_peak_damage = raw_damage
+    _impact_window_timer = impact_merge_window
+    return raw_damage
+
+
 func _physics_process(delta: float) -> void:
-    _damage_cooldown = maxf(0.0, _damage_cooldown - delta)
+    if _impact_window_timer > 0.0:
+        _impact_window_timer = maxf(0.0, _impact_window_timer - delta)
+        if _impact_window_timer <= 0.0:
+            _impact_window_peak_damage = 0.0
+    _bump_sound_cooldown = maxf(0.0, _bump_sound_cooldown - delta)
+    _scrape_spark_cooldown = maxf(0.0, _scrape_spark_cooldown - delta)
+    if _wall_contact_grace > 0.0:
+        _wall_contact_grace = maxf(0.0, _wall_contact_grace - delta)
+        if _wall_contact_grace <= 0.0:
+            _last_wall_normal = Vector2.ZERO
+
+    _crash_recovery = move_toward(_crash_recovery, 0.0, crash_recovery_rate * delta)
+    _crash_angular_velocity *= exp(-crash_angular_damping * delta)
+    if absf(_crash_angular_velocity) < 0.05:
+        _crash_angular_velocity = 0.0
 
     if is_driving_enabled():
         var throttle := Input.get_action_strength("drive_accelerate")
@@ -168,15 +337,15 @@ func _physics_process(delta: float) -> void:
             brake,
             steer_target,
             handbrake,
-            delta
+            delta,
+            _crash_angular_velocity
         )
-        rotation = step_result["rotation"]
+        var delta_rot := float(step_result["rotation"]) - rotation
+        _apply_safe_rotation(delta_rot)
         velocity = step_result["velocity"]
         _current_slip_angle_deg = step_result["slip_angle_deg"]
 
-        var pre_move_velocity := velocity
-        move_and_slide()
-        _handle_slide_collisions(pre_move_velocity)
+        _move_and_resolve_collisions(delta, float(step_result["total_omega"]))
         _update_audio(velocity.length(), _current_slip_angle_deg, delta)
     else:
         _steer_input = 0.0
@@ -200,35 +369,203 @@ func _update_camera(delta: float) -> void:
         var speed_ratio := clampf(velocity.length() / max_forward_speed, 0.0, 1.0)
         target_offset = velocity.normalized() * (camera_lookahead_distance * speed_ratio)
     var blend := 1.0 - exp(-camera_lookahead_smoothing * delta)
-    _camera.offset = _camera.offset.lerp(target_offset, blend)
+    _camera_lookahead_offset = _camera_lookahead_offset.lerp(target_offset, blend)
+
+    _camera_trauma = maxf(0.0, _camera_trauma - camera_trauma_decay * delta)
+    var shake := _camera_trauma * _camera_trauma
+    var shake_offset := Vector2(
+        _sound_rng.randf_range(-1.0, 1.0),
+        _sound_rng.randf_range(-1.0, 1.0)
+    ) * (max_camera_shake_offset * shake)
+    _camera.offset = _camera_lookahead_offset + shake_offset
 
 
-func _handle_slide_collisions(pre_move_velocity: Vector2) -> void:
-    var collision_count := get_slide_collision_count()
-    if collision_count <= 0:
+func _get_surface_properties(collider: Object) -> Dictionary:
+    if collider != null and (collider.is_in_group("soft_env") or collider.name == "Shrubs"):
+        return {
+            "type": "foliage",
+            "restitution": shrub_restitution,
+            "friction": shrub_friction,
+            "damage_multiplier": shrub_damage_multiplier,
+        }
+    return {
+        "type": "hard",
+        "restitution": wall_restitution,
+        "friction": wall_friction,
+        "damage_multiplier": 1.0,
+    }
+
+
+func _apply_safe_rotation(delta_rot: float) -> void:
+    if is_zero_approx(delta_rot):
+        return
+    var prev_transform := global_transform
+    rotation += delta_rot
+    if not test_move(global_transform, Vector2.ZERO):
+        return
+    move_and_collide(Vector2.ZERO, false, safe_margin, true)
+    if global_position.distance_to(prev_transform.origin) <= 12.0 and not test_move(global_transform, Vector2.ZERO):
+        return
+    global_transform = prev_transform
+    rotation += delta_rot * 0.5
+    if not test_move(global_transform, Vector2.ZERO):
+        return
+    move_and_collide(Vector2.ZERO, false, safe_margin, true)
+    if global_position.distance_to(prev_transform.origin) <= 12.0 and not test_move(global_transform, Vector2.ZERO):
+        return
+    global_transform = prev_transform
+    _crash_angular_velocity *= 0.25
+
+
+func _is_tile_seam_artifact(contact_offset: Vector2, normal: Vector2, active_wall_normal: Vector2) -> bool:
+    if active_wall_normal == Vector2.ZERO:
+        return false
+    if absf(normal.dot(active_wall_normal)) >= 0.25:
+        return false
+    if velocity.length() <= 1.0 or absf(velocity.normalized().dot(active_wall_normal)) >= 0.15:
+        return false
+    return contact_offset.dot(active_wall_normal) <= -(car_width * 0.5) + 3.5
+
+
+func _move_and_resolve_collisions(delta: float, current_omega: float) -> void:
+    var remaining_time := delta
+    var active_omega := current_omega
+    var active_wall_normal := _last_wall_normal if _wall_contact_grace > 0.0 else Vector2.ZERO
+
+    var strongest_damage_hit: Dictionary = {}
+    var strongest_visual_hit: Dictionary = {}
+    var scraping_contact: Dictionary = {}
+    var scrape_drag_applied := false
+
+    for _i in range(MAX_COLLISION_ITERATIONS):
+        if remaining_time <= 0.00001 or velocity.length_squared() < 0.01:
+            break
+        var motion := velocity * remaining_time
+        var collision := move_and_collide(motion)
+        if collision == null:
+            break
+
+        var travel_fraction := clampf(collision.get_travel().length() / maxf(motion.length(), 0.0001), 0.0, 1.0)
+        remaining_time *= (1.0 - travel_fraction)
+
+        var collider := collision.get_collider()
+        var normal := collision.get_normal().normalized()
+        if collider == null or not collider.is_in_group("static_env"):
+            if velocity.dot(normal) < 0.0:
+                velocity = velocity.slide(normal)
+            continue
+
+        var contact_pos := collision.get_position()
+        var contact_offset := contact_pos - global_position
+        if _is_tile_seam_artifact(contact_offset, normal, active_wall_normal):
+            velocity = velocity.slide(active_wall_normal)
+            continue
+
+        active_wall_normal = normal
+        _last_wall_normal = normal
+        _wall_contact_grace = 0.12
+
+        var surface_props := _get_surface_properties(collider)
+        var resp := compute_collision_response(velocity, active_omega, contact_offset, normal, surface_props)
+
+        velocity = resp["velocity"]
+        var delta_omega := float(resp["delta_omega"])
+        _crash_angular_velocity = clampf(_crash_angular_velocity + delta_omega, -max_crash_angular_speed, max_crash_angular_speed)
+        active_omega = clampf(active_omega + delta_omega, -max_crash_angular_speed, max_crash_angular_speed)
+
+        var approach_speed := float(resp["approach_speed"])
+        var tangent_speed := float(resp["tangent_speed"])
+        var is_foliage := str(surface_props["type"]) == "foliage"
+        if tangent_speed > scrape_min_speed and approach_speed > 1.0:
+            if not scrape_drag_applied:
+                var drag_amount := wall_scrape_drag * float(surface_props["friction"]) * 3.0 * delta
+                var v_n_comp := normal * velocity.dot(normal)
+                var v_t_comp := velocity - v_n_comp
+                v_t_comp = v_t_comp.move_toward(Vector2.ZERO, drag_amount)
+                velocity = v_n_comp + v_t_comp
+                scrape_drag_applied = true
+            scraping_contact = {
+                "position": contact_pos,
+                "normal": normal,
+                "tangent_speed": tangent_speed,
+                "is_foliage": is_foliage,
+            }
+
+        var v_eff := float(resp["effective_impact_speed"])
+        if v_eff >= 90.0:
+            _crash_recovery = maxf(_crash_recovery, clampf(v_eff / maxf(1.0, max_forward_speed * 0.75), 0.2, 1.0))
+
+        var hit_damage := float(resp["damage"])
+        var hit_info := {
+            "position": contact_pos,
+            "normal": normal,
+            "effective_impact_speed": v_eff,
+            "approach_speed": approach_speed,
+            "tangent_speed": tangent_speed,
+            "effective_mass": float(resp["effective_mass"]),
+            "damage": hit_damage,
+            "severity": float(resp["severity"]),
+            "surface_type": str(surface_props["type"]),
+            "is_foliage": is_foliage,
+        }
+
+        if hit_damage > 0.0 and (strongest_damage_hit.is_empty() or hit_damage > float(strongest_damage_hit["damage"])):
+            strongest_damage_hit = hit_info
+        if v_eff >= min_bump_feedback_speed and (strongest_visual_hit.is_empty() or v_eff > float(strongest_visual_hit["effective_impact_speed"])):
+            strongest_visual_hit = hit_info
+
+        if velocity.dot(normal) < 0.0:
+            velocity = velocity.slide(normal)
+
+    _apply_collision_outcomes(strongest_damage_hit, strongest_visual_hit, scraping_contact)
+
+
+func _apply_collision_outcomes(
+    strongest_damage_hit: Dictionary,
+    strongest_visual_hit: Dictionary,
+    scraping_contact: Dictionary
+) -> void:
+    if not strongest_damage_hit.is_empty():
+        var raw_damage := float(strongest_damage_hit["damage"])
+        var applied_damage := apply_impact_window_damage(raw_damage)
+        if applied_damage > 0.0:
+            var v_eff := float(strongest_damage_hit["effective_impact_speed"])
+            var severity := float(strongest_damage_hit["severity"])
+            var is_foliage := bool(strongest_damage_hit["is_foliage"])
+            _play_crash_sound(v_eff, maxf(applied_damage, raw_damage))
+            add_camera_trauma(clampf(severity * 1.1, 0.2, 1.0))
+            _emit_impact_particles(strongest_damage_hit["position"], strongest_damage_hit["normal"], severity, is_foliage)
+            var emit_info := strongest_damage_hit.duplicate()
+            emit_info["damage"] = applied_damage
+            emit_info["raw_damage"] = raw_damage
+            crashed.emit(emit_info)
+            damage_taken.emit(applied_damage)
         return
 
-    var seen_colliders: Array[Object] = []
-    for i in range(collision_count):
-        var collision := get_slide_collision(i)
-        var collider := collision.get_collider()
-        if collider == null or seen_colliders.has(collider):
-            continue
-        seen_colliders.append(collider)
+    if not strongest_visual_hit.is_empty():
+        if _bump_sound_cooldown <= 0.0:
+            var v_eff := float(strongest_visual_hit["effective_impact_speed"])
+            var bump_t := clampf((v_eff - min_bump_feedback_speed) / maxf(1.0, safe_impact_speed - min_bump_feedback_speed), 0.0, 1.0)
+            _play_bump_sound(bump_t)
+            _bump_sound_cooldown = 0.18
+            add_camera_trauma(lerpf(0.12, 0.25, bump_t))
+            _emit_impact_particles(
+                strongest_visual_hit["position"],
+                strongest_visual_hit["normal"],
+                lerpf(0.15, 0.35, bump_t),
+                bool(strongest_visual_hit["is_foliage"])
+            )
+        return
 
-        if collider.is_in_group("static_env"):
-            var normal := collision.get_normal().normalized()
-            var impact_speed := maxf(0.0, -pre_move_velocity.dot(normal))
-            if impact_speed >= min_damage_impact_speed:
-                velocity += normal * impact_speed * wall_bounce_restitution
-                if _damage_cooldown <= 0.0:
-                    var damage := minf(
-                        (impact_speed - min_damage_impact_speed) * damage_per_impact_speed + 2.0,
-                        max_single_hit_damage
-                    )
-                    _damage_cooldown = damage_cooldown_seconds
-                    _play_crash_sound(impact_speed)
-                    damage_taken.emit(damage)
+    if not scraping_contact.is_empty() and _scrape_spark_cooldown <= 0.0:
+        var scrape_t := clampf((float(scraping_contact["tangent_speed"]) - scrape_min_speed) / maxf(1.0, max_forward_speed - scrape_min_speed), 0.0, 1.0)
+        _emit_impact_particles(
+            scraping_contact["position"],
+            scraping_contact["normal"],
+            lerpf(0.1, 0.28, scrape_t),
+            bool(scraping_contact["is_foliage"])
+        )
+        _scrape_spark_cooldown = 0.08
 
 
 func _on_destructible_sensor_body_entered(body: Node) -> void:
@@ -237,6 +574,11 @@ func _on_destructible_sensor_body_entered(body: Node) -> void:
     if body.has_method("is_destroyed") and body.is_destroyed():
         return
     body.call_deferred("destroy", velocity)
+    velocity *= 0.96
+    add_camera_trauma(0.14)
+    if _bump_sound_cooldown <= 0.0:
+        _play_bump_sound(0.25)
+        _bump_sound_cooldown = 0.12
     destructible_hit.emit(body)
 
 
@@ -247,7 +589,8 @@ func compute_driving_step(
     brake: float,
     steer_target: float,
     handbrake: bool,
-    delta: float
+    delta: float,
+    extra_angular_velocity: float = 0.0
 ) -> Dictionary:
     var effective_throttle := throttle
     var effective_brake := brake
@@ -287,9 +630,10 @@ func compute_driving_step(
     var max_steer_deg := lerpf(low_speed_max_steer_deg, high_speed_max_steer_deg, speed_t) + drift_extra_steer_deg * _drift_amount
     var steer_angle := _steer_input * deg_to_rad(max_steer_deg)
 
-    # Exact bicycle kinematics: ω = (v_fwd / L) * tan(δ)
+    # Exact bicycle kinematics: ω = (v_fwd / L) * tan(δ) + crash impulse spin
     var turn_rate := (pre_forward_speed / wheel_base) * tan(steer_angle)
-    var new_rotation := current_rotation + turn_rate * delta
+    var total_omega := turn_rate + extra_angular_velocity
+    var new_rotation := current_rotation + total_omega * delta
     var new_heading := Vector2.UP.rotated(new_rotation)
     var new_right := Vector2.RIGHT.rotated(new_rotation)
 
@@ -298,10 +642,11 @@ func compute_driving_step(
     var new_fwd := vel.dot(new_heading)
     var new_lat := vel.dot(new_right)
 
-    var active_grip := lerpf(traction_grip, traction_drift, _drift_amount) if new_fwd >= 0.0 else traction_reverse
+    var base_grip := lerpf(traction_grip, traction_drift, _drift_amount) if new_fwd >= 0.0 else traction_reverse
+    var active_grip := lerpf(base_grip, crash_traction_grip, _crash_recovery)
     new_lat *= exp(-active_grip * delta)
 
-    if new_fwd > 20.0:
+    if _crash_recovery <= 0.05 and new_fwd > 20.0:
         var max_lat := new_fwd * tan(deg_to_rad(max_drift_slip_angle_deg))
         if absf(new_lat) > max_lat:
             new_lat = signf(new_lat) * max_lat
@@ -313,22 +658,23 @@ func compute_driving_step(
         new_fwd = move_toward(new_fwd, 0.0, scrub)
 
     # Longitudinal engine / brake / reverse / rolling friction
+    var control_scale := 1.0 - 0.55 * _crash_recovery
     if effective_throttle > 0.0:
         if new_fwd < -5.0:
-            new_fwd = move_toward(new_fwd, 0.0, brake_deceleration * effective_throttle * delta)
-            new_lat = move_toward(new_lat, 0.0, brake_deceleration * effective_throttle * delta)
+            new_fwd = move_toward(new_fwd, 0.0, brake_deceleration * effective_throttle * control_scale * delta)
+            new_lat = move_toward(new_lat, 0.0, brake_deceleration * effective_throttle * control_scale * delta)
         else:
             _is_reversing = false
             var speed_ratio := clampf(new_fwd / max_forward_speed, 0.0, 1.0)
             var accel := engine_acceleration * (1.0 - 0.58 * pow(speed_ratio, 1.2))
-            new_fwd += accel * effective_throttle * delta
+            new_fwd += accel * effective_throttle * control_scale * delta
     elif effective_brake > 0.0:
         if conflicting_inputs or (new_fwd > 5.0 and not _is_reversing):
-            new_fwd = move_toward(new_fwd, 0.0, brake_deceleration * effective_brake * delta)
-            new_lat = move_toward(new_lat, 0.0, brake_deceleration * effective_brake * delta)
+            new_fwd = move_toward(new_fwd, 0.0, brake_deceleration * effective_brake * control_scale * delta)
+            new_lat = move_toward(new_lat, 0.0, brake_deceleration * effective_brake * control_scale * delta)
         else:
             _is_reversing = true
-            new_fwd -= reverse_acceleration * effective_brake * delta
+            new_fwd -= reverse_acceleration * effective_brake * control_scale * delta
     else:
         new_fwd = move_toward(new_fwd, 0.0, rolling_friction * delta)
         if absf(new_fwd) <= 5.0:
@@ -359,12 +705,13 @@ func compute_driving_step(
     if final_fwd > 50.0 and new_velocity.length() >= drift_min_speed:
         slip_angle_deg = absf(rad_to_deg(atan2(final_lat, final_fwd)))
 
-    _is_drifting = is_driving_enabled() and slip_angle_deg >= drift_detect_slip_angle_deg
+    _is_drifting = is_driving_enabled() and _crash_recovery < 0.2 and slip_angle_deg >= drift_detect_slip_angle_deg
 
     return {
         "velocity": new_velocity,
         "rotation": new_rotation,
         "turn_rate": turn_rate,
+        "total_omega": total_omega,
         "steer_angle": steer_angle,
         "slip_angle_deg": slip_angle_deg,
         "is_drifting": _is_drifting,
@@ -389,16 +736,75 @@ func _update_audio(speed: float, slip_angle_deg: float, delta: float) -> void:
     _tire_sound.stream_paused = _tire_sound.volume_linear < 0.01
 
 
-func _play_crash_sound(impact_speed: float) -> void:
+func _get_light_crash_players() -> Array[AudioStreamPlayer]:
     var available_players: Array[AudioStreamPlayer] = []
+    if _crash_sounds_container == null:
+        return available_players
     for child in _crash_sounds_container.get_children():
-        if child is AudioStreamPlayer and not child.playing:
+        if child is AudioStreamPlayer and child != _crash_glass_sound and not child.playing:
             available_players.append(child)
+    return available_players
 
+
+func _play_crash_sound(effective_speed: float, peak_damage: float) -> void:
+    var available_players := _get_light_crash_players()
+    var impact_ratio := clampf((effective_speed - safe_impact_speed) / maxf(1.0, max_forward_speed - safe_impact_speed), 0.0, 1.0)
+
+    if not available_players.is_empty():
+        var chosen_player := available_players[_sound_rng.randi_range(0, available_players.size() - 1)]
+        chosen_player.volume_linear = lerpf(CRASH_MIN_GAIN, CRASH_MAX_GAIN, impact_ratio)
+        chosen_player.pitch_scale = _sound_rng.randf_range(0.94, 1.08)
+        chosen_player.play()
+
+    if peak_damage >= heavy_crash_damage_threshold and _crash_glass_sound != null and not _crash_glass_sound.playing:
+        var heavy_t := clampf((peak_damage - heavy_crash_damage_threshold) / maxf(1.0, damage_at_max_speed - heavy_crash_damage_threshold), 0.0, 1.0)
+        _crash_glass_sound.volume_linear = lerpf(GLASS_MIN_GAIN, GLASS_MAX_GAIN, heavy_t)
+        _crash_glass_sound.pitch_scale = _sound_rng.randf_range(0.95, 1.05)
+        _crash_glass_sound.play()
+
+
+func _play_bump_sound(intensity: float) -> void:
+    var available_players := _get_light_crash_players()
     if available_players.is_empty():
         return
-
     var chosen_player := available_players[_sound_rng.randi_range(0, available_players.size() - 1)]
-    var impact_ratio := clampf((impact_speed - min_damage_impact_speed) / (max_forward_speed - min_damage_impact_speed), 0.0, 1.0)
-    chosen_player.volume_linear = lerpf(CRASH_MIN_GAIN, CRASH_MAX_GAIN, impact_ratio)
+    chosen_player.volume_linear = lerpf(BUMP_MIN_GAIN, BUMP_MAX_GAIN, clampf(intensity, 0.0, 1.0))
+    chosen_player.pitch_scale = _sound_rng.randf_range(0.80, 0.92)
     chosen_player.play()
+
+
+func _init_impact_particles() -> void:
+    _impact_particle_pool.clear()
+    for _i in range(IMPACT_PARTICLE_POOL_SIZE):
+        var particles := CPUParticles2D.new()
+        particles.emitting = false
+        particles.one_shot = true
+        particles.explosiveness = 0.9
+        particles.local_coords = false
+        particles.gravity = Vector2.ZERO
+        particles.lifetime = 0.28
+        particles.spread = 65.0
+        particles.scale_amount_min = 2.0
+        particles.scale_amount_max = 4.5
+        particles.z_index = 5
+        add_child(particles)
+        _impact_particle_pool.append(particles)
+
+
+func _emit_impact_particles(world_pos: Vector2, normal: Vector2, severity: float, is_foliage: bool) -> void:
+    if _impact_particle_pool.is_empty():
+        return
+    var particles := _impact_particle_pool[_impact_particle_index]
+    _impact_particle_index = (_impact_particle_index + 1) % _impact_particle_pool.size()
+    particles.global_position = world_pos
+    particles.direction = normal.normalized()
+    particles.amount = int(roundi(lerpf(6.0, 22.0, severity)))
+    particles.initial_velocity_min = lerpf(60.0, 180.0, severity)
+    particles.initial_velocity_max = lerpf(130.0, 320.0, severity)
+    particles.scale_amount_min = lerpf(2.0, 3.5, severity)
+    particles.scale_amount_max = lerpf(3.5, 6.5, severity)
+    if is_foliage:
+        particles.color = Color(0.32, 0.68, 0.22, 1.0)
+    else:
+        particles.color = Color(1.0, 0.78, 0.28, 1.0)
+    particles.restart()

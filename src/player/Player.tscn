@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=2]
+[gd_scene load_steps=30 format=2]
 
 [ext_resource path="res://player/player.gd" type="Script" id=1]
 [ext_resource path="res://player/car_one_white.png" type="Texture2D" id=2]
@@ -11,6 +11,8 @@
 [ext_resource path="res://audio/sounds/tire_squeal_trimmed.wav" type="AudioStream" id=9]
 [ext_resource path="res://player/passenger_manager.gd" type="Script" id=10]
 [ext_resource path="res://player/smoke.gd" type="Script" id=11]
+[ext_resource path="res://audio/crashes/collision_glass.wav" type="AudioStream" id=12]
+[ext_resource path="res://audio/sounds/explosion.wav" type="AudioStream" id=13]
 
 [sub_resource type="Curve" id=29]
 _data = [ Vector2( 0, 0.652273 ), 0.0, -0.0553515, 0, 0, Vector2( 0.504951, 0.997727 ), -0.706294, -0.706294, 0, 0, Vector2( 1, 0 ), 0.52936, 0.0, 0, 0 ]
@@ -202,6 +204,14 @@ bus = &"Vehicle"
 
 [node name="Crash3" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
 stream = ExtResource( 7 )
+bus = &"Vehicle"
+
+[node name="CrashGlass" type="AudioStreamPlayer" parent="Car/Sounds/Crashes"]
+stream = ExtResource( 12 )
+bus = &"Vehicle"
+
+[node name="ExplosionSound" type="AudioStreamPlayer" parent="Car/Sounds"]
+stream = ExtResource( 13 )
 bus = &"Vehicle"
 
 [connection signal="animation_finished" from="Car/Explosion" to="." method="_on_explosion_animation_finished"]
