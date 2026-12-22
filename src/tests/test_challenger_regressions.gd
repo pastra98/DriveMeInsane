@@ -325,6 +325,105 @@ func test_all_levels_camera_bounds_prevent_unmapped_void() -> void:
 	)
 
 
+func test_camera_clamp_backdrop_and_clear_color() -> void:
+	var cfg := ConfigFile.new()
+	assert_eq(cfg.load("res://project.godot"), OK, "project.godot must load")
+	assert_eq(
+		cfg.get_value("rendering", "environment/defaults/default_clear_color"),
+		Color(0, 0, 0, 1),
+		"default_clear_color must be black instead of Godot default grey"
+	)
+
+	var mock_main := MockMain.new()
+	_mount_root_node(mock_main, "Main")
+
+	for i in range(1, 6):
+		var path := "res://environment/levels/Level%d.tscn" % i
+		var lvl := _new_live_from_scene(path, "res://environment/levels/level.gd", ["level_number", "destructibles_scene"])
+		lvl._main = mock_main
+		_attach_to_root(lvl)
+
+		var backdrop := lvl.get_node_or_null("WorldBackdrop") as Sprite2D
+		assert_true(backdrop != null, "Level%d must create WorldBackdrop" % i)
+		if backdrop != null:
+			assert_eq(backdrop.z_index, -10, "Level%d WorldBackdrop z_index must be -10" % i)
+			assert_eq(backdrop.texture_repeat, CanvasItem.TEXTURE_REPEAT_ENABLED, "Level%d WorldBackdrop must repeat" % i)
+			assert_eq(backdrop.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "Level%d WorldBackdrop must use mipmapped linear filter" % i)
+			assert_true(backdrop.texture != null and backdrop.texture.get_size() == Vector2(64.0, 64.0), "Level%d WorldBackdrop texture must be 64x64 grass tile" % i)
+
+		var player := _make_live_player()
+		lvl.player = player
+		lvl.add_child(player)
+		var car: Car = player.car
+		var cam := car.get_node("Camera2D") as Camera2D
+		var structures := lvl.get_node("Structures") as TileMapLayer
+		var used_rect: Rect2i = structures.get_used_rect()
+		var map_min := structures.to_global(Vector2(used_rect.position) * 64.0)
+		var map_max := structures.to_global(Vector2(used_rect.position + used_rect.size) * 64.0)
+
+		assert_eq(cam.limit_left, roundi(map_min.x), "Level%d limit_left mismatch" % i)
+		assert_eq(cam.limit_top, roundi(map_min.y), "Level%d limit_top mismatch" % i)
+		assert_eq(cam.limit_right, roundi(map_max.x), "Level%d limit_right mismatch" % i)
+		assert_eq(cam.limit_bottom, roundi(map_max.y), "Level%d limit_bottom mismatch" % i)
+		assert_false(cam.limit_smoothed, "Level%d Camera2D.limit_smoothed must be false" % i)
+		assert_true(cam.top_level, "Level%d Camera2D.top_level must be true" % i)
+		assert_eq(cam.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF, "Level%d Camera2D must disable physics interpolation" % i)
+		assert_eq(cam.offset, Vector2.ZERO, "Level%d Camera2D.offset must stay ZERO" % i)
+
+		car.set_driving_enabled(true)
+		var corners: Array[Dictionary] = [
+			{"pos": map_min + Vector2(448.0, 448.0), "dir": Vector2(-1.0, -1.0), "steer": -1.0},
+			{"pos": Vector2(map_max.x - 448.0, map_min.y + 448.0), "dir": Vector2(1.0, -1.0), "steer": 1.0},
+			{"pos": Vector2(map_min.x + 448.0, map_max.y - 448.0), "dir": Vector2(-1.0, 1.0), "steer": 1.0},
+			{"pos": map_max - Vector2(448.0, 448.0), "dir": Vector2(1.0, 1.0), "steer": -1.0},
+		]
+		var vp_size := car.get_camera_viewport_size()
+		for c in corners:
+			car.global_position = c["pos"]
+			car.velocity = (c["dir"] as Vector2).normalized() * car.max_forward_speed
+			car._steer_input = float(c["steer"])
+			car.add_camera_trauma(1.0)
+			for _step in range(30):
+				car._update_camera(0.1)
+			assert_eq(cam.offset, Vector2.ZERO, "Level%d Camera2D.offset must remain ZERO at edge" % i)
+			var half_view := Vector2(vp_size.x / maxf(cam.zoom.x, 0.001), vp_size.y / maxf(cam.zoom.y, 0.001)) * 0.5
+			if half_view.x * 2.0 + 2.0 >= float(cam.limit_right - cam.limit_left):
+				assert_true(absf(cam.global_position.x - float(cam.limit_left + cam.limit_right) * 0.5) < 0.01, "Level%d camera X should center when viewport %s > map" % [i, str(vp_size)])
+			else:
+				assert_true(cam.global_position.x - half_view.x >= float(cam.limit_left) - 0.01, "Level%d camera left escaped bound (vp=%s zoom=%s pos=%s lim=%d)" % [i, str(vp_size), str(cam.zoom), str(cam.global_position), cam.limit_left])
+				assert_true(cam.global_position.x + half_view.x <= float(cam.limit_right) + 0.01, "Level%d camera right escaped bound (vp=%s zoom=%s pos=%s lim=%d)" % [i, str(vp_size), str(cam.zoom), str(cam.global_position), cam.limit_right])
+			if half_view.y * 2.0 + 2.0 >= float(cam.limit_bottom - cam.limit_top):
+				assert_true(absf(cam.global_position.y - float(cam.limit_top + cam.limit_bottom) * 0.5) < 0.01, "Level%d camera Y should center when viewport %s > map" % [i, str(vp_size)])
+			else:
+				assert_true(cam.global_position.y - half_view.y >= float(cam.limit_top) - 0.01, "Level%d camera top escaped bound (vp=%s zoom=%s pos=%s lim=%d)" % [i, str(vp_size), str(cam.zoom), str(cam.global_position), cam.limit_top])
+				assert_true(cam.global_position.y + half_view.y <= float(cam.limit_bottom) + 0.01, "Level%d camera bottom escaped bound (vp=%s zoom=%s pos=%s lim=%d)" % [i, str(vp_size), str(cam.zoom), str(cam.global_position), cam.limit_bottom])
+
+			var game_half := Vector2(1024.0 / 0.45, 600.0 / 0.45) * 0.5
+			var clamped_game := car.clamp_camera_position_to_limits(
+				(c["pos"] as Vector2) + (c["dir"] as Vector2).normalized() * 300.0,
+				Vector2(0.45, 0.45),
+				Vector2(1024.0, 600.0)
+			)
+			assert_true(clamped_game.x - game_half.x >= float(cam.limit_left) - 0.01, "Level%d 1024x600 left escaped bound" % i)
+			assert_true(clamped_game.x + game_half.x <= float(cam.limit_right) + 0.01, "Level%d 1024x600 right escaped bound" % i)
+			assert_true(clamped_game.y - game_half.y >= float(cam.limit_top) - 0.01, "Level%d 1024x600 top escaped bound" % i)
+			assert_true(clamped_game.y + game_half.y <= float(cam.limit_bottom) + 0.01, "Level%d 1024x600 bottom escaped bound" % i)
+
+	var bg := _new_live_from_scene(
+		"res://environment/menu_background/MenuBackground.tscn",
+		"res://environment/menu_background/background_level.gd",
+		[],
+		true
+	)
+	_attach_to_root(bg)
+	var bg_backdrop := bg.get_node_or_null("WorldBackdrop") as Sprite2D
+	assert_true(bg_backdrop != null, "MenuBackground must create WorldBackdrop")
+	var bg_cam := bg.get_node("Path2D/PathFollow2D/Camera2D") as Camera2D
+	assert_true(bg_cam.limit_left > -10000000 and bg_cam.limit_right < 10000000, "MenuBackground Camera2D X limits must be bounded")
+	assert_true(bg_cam.limit_top > -10000000 and bg_cam.limit_bottom < 10000000, "MenuBackground Camera2D Y limits must be bounded")
+	assert_false(bg_cam.limit_smoothed, "MenuBackground Camera2D.limit_smoothed must be false")
+
+
 # ---------- Invariant Checks: Tile Validity, Destructible Placement, Anger UI, Stress ----------
 
 func test_all_levels_and_map_tiles_and_destructibles_valid() -> void:

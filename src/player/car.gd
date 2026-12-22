@@ -8,6 +8,8 @@ signal crashed(impact_info: Dictionary)
 const PIXELS_PER_SEC_TO_KPH: float = 0.1
 const MAX_COLLISION_ITERATIONS: int = 4
 const IMPACT_PARTICLE_POOL_SIZE: int = 3
+const CAMERA_UNBOUNDED_LIMIT: int = 10000000
+const CAMERA_LIMIT_SAFETY_MARGIN: float = 1.0
 
 # Audio gain ranges (linear 0..1; bus levels set in default_bus_layout.tres)
 const ENGINE_MIN_GAIN: float = 0.25
@@ -114,6 +116,8 @@ var _last_wall_normal: Vector2 = Vector2.ZERO
 var _wall_contact_grace: float = 0.0
 
 var _camera_lookahead_offset: Vector2 = Vector2.ZERO
+var _prev_physics_pos: Vector2 = Vector2.ZERO
+var _has_prev_physics_pos: bool = false
 var _camera_trauma: float = 0.0
 var _camera_zoom_punch: float = 0.0
 var _camera_shake_phase: float = 0.0
@@ -138,7 +142,13 @@ func _ready() -> void:
     if _camera != null:
         _camera.ignore_rotation = true
         _camera.rotation = 0.0
+        _camera.top_level = true
+        _camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+        _camera.offset = Vector2.ZERO
         _camera.zoom = Vector2(camera_zoom_min_speed, camera_zoom_min_speed)
+        _camera.global_position = clamp_camera_position_to_limits(global_position, _camera.zoom, get_camera_viewport_size())
+    _prev_physics_pos = global_position
+    _has_prev_physics_pos = true
     _init_impact_particles()
     if _destructible_sensor != null and not _destructible_sensor.body_entered.is_connected(_on_destructible_sensor_body_entered):
         _destructible_sensor.body_entered.connect(_on_destructible_sensor_body_entered)
@@ -378,6 +388,8 @@ func apply_impact_window_damage(raw_damage: float) -> float:
 
 
 func _physics_process(delta: float) -> void:
+    _prev_physics_pos = global_position
+    _has_prev_physics_pos = true
     if _impact_window_timer > 0.0:
         _impact_window_timer = maxf(0.0, _impact_window_timer - delta)
         if _impact_window_timer <= 0.0:
@@ -439,6 +451,56 @@ func _process(delta: float) -> void:
     _update_camera(minf(delta, 0.1))
 
 
+func get_camera_viewport_size() -> Vector2:
+    if is_inside_tree() and get_viewport() != null:
+        var vp_size := get_viewport_rect().size
+        if vp_size.x > 0.0 and vp_size.y > 0.0:
+            return vp_size
+    return Vector2(1024.0, 600.0)
+
+
+func clamp_camera_position_to_limits(target_pos: Vector2, cam_zoom: Vector2, viewport_size: Vector2) -> Vector2:
+    if _camera == null:
+        return target_pos
+    var half_view := Vector2(
+        viewport_size.x / maxf(cam_zoom.x, 0.001),
+        viewport_size.y / maxf(cam_zoom.y, 0.001)
+    ) * 0.5
+    var res := target_pos
+    if _camera.limit_left > -CAMERA_UNBOUNDED_LIMIT and _camera.limit_right < CAMERA_UNBOUNDED_LIMIT:
+        var min_x := float(_camera.limit_left) + half_view.x + CAMERA_LIMIT_SAFETY_MARGIN
+        var max_x := float(_camera.limit_right) - half_view.x - CAMERA_LIMIT_SAFETY_MARGIN
+        if min_x > max_x:
+            res.x = (float(_camera.limit_left) + float(_camera.limit_right)) * 0.5
+        else:
+            res.x = clampf(res.x, min_x, max_x)
+    if _camera.limit_top > -CAMERA_UNBOUNDED_LIMIT and _camera.limit_bottom < CAMERA_UNBOUNDED_LIMIT:
+        var min_y := float(_camera.limit_top) + half_view.y + CAMERA_LIMIT_SAFETY_MARGIN
+        var max_y := float(_camera.limit_bottom) - half_view.y - CAMERA_LIMIT_SAFETY_MARGIN
+        if min_y > max_y:
+            res.y = (float(_camera.limit_top) + float(_camera.limit_bottom)) * 0.5
+        else:
+            res.y = clampf(res.y, min_y, max_y)
+    return res
+
+
+func sync_camera_position() -> void:
+    if _camera == null:
+        return
+    _camera_lookahead_offset = Vector2.ZERO
+    _prev_physics_pos = global_position
+    _has_prev_physics_pos = true
+    _camera.top_level = true
+    _camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+    _camera.ignore_rotation = true
+    _camera.rotation = 0.0
+    _camera.offset = Vector2.ZERO
+    _camera.global_position = clamp_camera_position_to_limits(global_position, _camera.zoom, get_camera_viewport_size())
+    if _camera.is_inside_tree():
+        _camera.reset_smoothing()
+        _camera.force_update_scroll()
+
+
 func _update_camera(delta: float) -> void:
     if _camera == null:
         return
@@ -471,8 +533,16 @@ func _update_camera(delta: float) -> void:
         var sample_b := Vector2(_sound_rng.randf_range(-1.0, 1.0), _sound_rng.randf_range(-1.0, 1.0))
         shake_offset = (sample_a * 0.6 + sample_b * 0.4) * (max_camera_shake_offset * shake)
 
+    _camera.top_level = true
+    _camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
     _camera.rotation = 0.0
-    _camera.offset = _camera_lookahead_offset + shake_offset
+    _camera.offset = Vector2.ZERO
+    var base_pos := global_position
+    if _has_prev_physics_pos and is_inside_tree() and _prev_physics_pos.distance_squared_to(global_position) < 40000.0:
+        base_pos = _prev_physics_pos.lerp(global_position, Engine.get_physics_interpolation_fraction())
+    var viewport_size := get_camera_viewport_size()
+    var look_pos := clamp_camera_position_to_limits(base_pos + _camera_lookahead_offset, _camera.zoom, viewport_size)
+    _camera.global_position = clamp_camera_position_to_limits(look_pos + shake_offset, _camera.zoom, viewport_size)
 
 
 func _get_surface_properties(collider: Object) -> Dictionary:

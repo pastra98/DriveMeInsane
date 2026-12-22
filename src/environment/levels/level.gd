@@ -4,6 +4,9 @@ extends Node
 signal level_completed(level_number: int, points: int, newly_unlocked: Array[String])
 
 const DEFAULT_DESTRUCTIBLES_PATH: String = "res://environment/destructibles/Stopsigns.tscn"
+const BACKDROP_PADDING_PX: float = 4096.0
+
+static var _cached_grass_backdrop_texture: Texture2D = null
 
 @export var level_number: int = 0
 @export var points_1_star: int = 0
@@ -30,6 +33,7 @@ var _tire_marks_container: Node2D
 
 func _ready() -> void:
     _ensure_layer_groups()
+    Level.ensure_world_backdrop(self)
 
     if not child_entered_tree.is_connected(_on_child_entered_tree):
         child_entered_tree.connect(_on_child_entered_tree)
@@ -84,7 +88,70 @@ func apply_camera_bounds(target_player: Node) -> void:
     cam.limit_top = roundi(minf(top_left.y, bottom_right.y))
     cam.limit_right = roundi(maxf(top_left.x, bottom_right.x))
     cam.limit_bottom = roundi(maxf(top_left.y, bottom_right.y))
-    cam.limit_smoothed = true
+    cam.limit_smoothed = false
+    cam.offset = Vector2.ZERO
+    if car_node.has_method("sync_camera_position"):
+        car_node.sync_camera_position()
+
+
+static func _get_grass_backdrop_texture(structures: TileMapLayer) -> Texture2D:
+    if _cached_grass_backdrop_texture != null:
+        return _cached_grass_backdrop_texture
+    if structures == null or structures.tile_set == null or structures.tile_set.get_source_count() == 0:
+        return null
+    var atlas := structures.tile_set.get_source(0) as TileSetAtlasSource
+    if atlas == null or atlas.texture == null:
+        return null
+    var img := atlas.texture.get_image()
+    if img == null or img.is_empty():
+        return null
+    if img.is_compressed():
+        img.decompress()
+    var grass_rect := Rect2i(atlas.margins, atlas.texture_region_size)
+    if grass_rect.end.x > img.get_width() or grass_rect.end.y > img.get_height():
+        return null
+    var grass_img := img.get_region(grass_rect)
+    if grass_img == null or grass_img.is_empty():
+        return null
+    grass_img.generate_mipmaps()
+    _cached_grass_backdrop_texture = ImageTexture.create_from_image(grass_img)
+    return _cached_grass_backdrop_texture
+
+
+static func ensure_world_backdrop(level_root: Node) -> Sprite2D:
+    if level_root == null or not is_instance_valid(level_root):
+        return null
+    var structures := level_root.get_node_or_null("Structures") as TileMapLayer
+    if structures == null:
+        structures = level_root.get_node_or_null("Map/Structures") as TileMapLayer
+    if structures == null:
+        return null
+    var used_rect: Rect2i = structures.get_used_rect()
+    if used_rect.size.x <= 0 or used_rect.size.y <= 0:
+        return null
+    var grass_tex := _get_grass_backdrop_texture(structures)
+    if grass_tex == null:
+        return null
+    var backdrop := level_root.get_node_or_null("WorldBackdrop") as Sprite2D
+    if backdrop == null:
+        backdrop = Sprite2D.new()
+        backdrop.name = "WorldBackdrop"
+        level_root.add_child(backdrop)
+    backdrop.z_as_relative = false
+    backdrop.z_index = -10
+    backdrop.centered = false
+    backdrop.texture = grass_tex
+    backdrop.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+    backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+    backdrop.region_enabled = true
+    var tile_size: Vector2 = Vector2(structures.tile_set.tile_size) if structures.tile_set != null else Vector2(64.0, 64.0)
+    var top_left: Vector2 = structures.to_global(Vector2(used_rect.position) * tile_size)
+    var bottom_right: Vector2 = structures.to_global(Vector2(used_rect.position + used_rect.size) * tile_size)
+    var min_pt := Vector2(minf(top_left.x, bottom_right.x), minf(top_left.y, bottom_right.y))
+    var map_size := Vector2(absf(bottom_right.x - top_left.x), absf(bottom_right.y - top_left.y))
+    backdrop.global_position = min_pt - Vector2(BACKDROP_PADDING_PX, BACKDROP_PADDING_PX)
+    backdrop.region_rect = Rect2(Vector2.ZERO, map_size + Vector2(BACKDROP_PADDING_PX * 2.0, BACKDROP_PADDING_PX * 2.0))
+    return backdrop
 
 
 func _ensure_layer_groups() -> void:
