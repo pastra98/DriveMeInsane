@@ -28,6 +28,8 @@ anchor_bottom = 0.881
 theme_override_constants/separation = 4
 
 [node name="PlayerStatus" parent="." instance=ExtResource( 1 )]
+offset_left = 20.0
+offset_top = 20.0
 
 [node name="TimeLabel" type="RichTextLabel" parent="."]
 anchor_left = 0.5
