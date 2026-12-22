@@ -19,7 +19,6 @@ config/icon="res://icon.png"
 
 GuiManager="*res://gui/GuiManager.tscn"
 MusicPlayer="*res://audio/MusicPlayer.tscn"
-_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
@@ -27,10 +26,6 @@ window/size/viewport_width=1024
 window/size/viewport_height=600
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [gui]
 
