@@ -31,7 +31,9 @@ func get_available_level_numbers() -> Array[int]:
             if clean_name.begins_with("Level") and clean_name.ends_with(".tscn"):
                 var number_text := clean_name.trim_prefix("Level").trim_suffix(".tscn")
                 if number_text.is_valid_int():
-                    level_numbers.append(number_text.to_int())
+                    var level_num := number_text.to_int()
+                    if not level_numbers.has(level_num):
+                        level_numbers.append(level_num)
         file_name = dir.get_next()
     dir.list_dir_end()
 
