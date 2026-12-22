@@ -37,6 +37,7 @@ offset_top = 132.0
 offset_right = 128.0
 offset_bottom = 168.0
 size_flags_vertical = 3
+theme_override_font_sizes/font_size = 20
 text = "Nobody"
 horizontal_alignment = 1
 vertical_alignment = 1

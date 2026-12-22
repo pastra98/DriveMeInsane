@@ -24,6 +24,14 @@ class MockMain extends Node:
 		pass
 
 
+class MockMusicPlayer extends Node:
+	func play_button_click() -> void:
+		pass
+
+	func play_button_hover() -> void:
+		pass
+
+
 var _mounted_root_nodes: Array[Node] = []
 var _swapped_root_nodes: Array[Dictionary] = []
 
@@ -549,6 +557,8 @@ func test_all_five_levels_distinct_and_restart_cleanup() -> void:
 
 func test_main_menu_and_passenger_picker_keyboard_flow() -> void:
 	var mock_main := _mount_main_stub()
+	var mock_music := MockMusicPlayer.new()
+	_mount_root_node(mock_music, "MusicPlayer")
 
 	# MainMenu + LevelPicker + MuteButton scene/signal checks
 	var main_menu := (load("res://gui/main_menu/MainMenu.tscn") as PackedScene).instantiate()
@@ -635,6 +645,7 @@ func test_main_menu_and_passenger_picker_keyboard_flow() -> void:
 		var card := _make_live_passenger_card(p)
 		picker.all_seats_filled.connect(card.set_seat_button_disabled.bind(true))
 		picker.seats_available.connect(card.set_seat_button_disabled.bind(false))
+		card.passenger_selected.connect(picker._on_card_selected)
 		picker._pick_list.add_child(card)
 		picker._cards_by_name[p.name] = card
 		picker._ordered_cards.append(card)
@@ -646,6 +657,7 @@ func test_main_menu_and_passenger_picker_keyboard_flow() -> void:
 	assert_eq((pax[0] as Passenger).name, "Bob")
 	assert_eq(picker.get_visible_cards()[0].get_seat_button().text, "[1] Seat", "First visible card must show [1] Seat badge")
 	assert_eq(picker.get_visible_cards()[1].get_seat_button().text, "[2] Seat", "Second visible card must show [2] Seat badge")
+	assert_eq(picker.get_visible_cards()[2].get_seat_button().text, "[3] Seat", "Third visible card must show [3] Seat badge")
 
 	# Modal tutorial guard: PickerTutorial blocks hotkeys while visible
 	var tutorial := before_level.get_node("PickerTutorial") as AcceptDialog
@@ -655,8 +667,10 @@ func test_main_menu_and_passenger_picker_keyboard_flow() -> void:
 	assert_eq(picker.get_occupied_seat_count(), 0, "PickerTutorial open must block 1..9 seating hotkeys")
 	tutorial.hide()
 	assert_false(picker._is_tutorial_open(), "_is_tutorial_open() must return false when PickerTutorial is hidden")
+	# Simulate advancing past the frame where PickerTutorial closed (tests run synchronously in 1 frame)
+	picker._tutorial_closed_frame = -1
 
-	# Preselect / seat without MusicPlayer autoload call, then verify unseating & hotkey refresh
+	# Preselect / seat and verify hotkeys stay fixed on both cards and seats
 	var preselect_ids: Array[String] = ["Bob", "Martha"]
 	picker.preselect_passengers(preselect_ids)
 	assert_eq(picker.get_occupied_seat_count(), 2, "Seating 2 passengers must fill 2 seats")
@@ -664,11 +678,40 @@ func test_main_menu_and_passenger_picker_keyboard_flow() -> void:
 	picker._refresh_card_hotkeys_and_neighbors()
 	assert_false(start_btn.disabled, "StartLevel must enable once >= 1 seat is occupied")
 	assert_eq(picker.get_visible_cards().size(), 1, "Seated cards must hide leaving 1 visible card")
-	assert_eq(picker.get_visible_cards()[0].get_seat_button().text, "[1] Seat", "Remaining visible card hotkey must re-index to [1] Seat")
+	assert_eq(picker.get_visible_cards()[0].get_seat_button().text, "[3] Seat", "Remaining visible card hotkey must stay [3] Seat")
+	assert_eq((seats_hbox.get_node("CarSeat1/Label") as Label).text, "[1] Bob", "CarSeat1 must show [1] Bob")
+	assert_eq((seats_hbox.get_node("CarSeat2/Label") as Label).text, "[2] Martha", "CarSeat2 must show [2] Martha")
 
 	# Verify focus neighbor wiring between StartLevel, BackToMain, and visible card
 	assert_true(start_btn.focus_neighbor_left != NodePath(""), "StartLevel must wire left focus neighbor to BackToMain")
 	assert_true(start_btn.focus_neighbor_top != NodePath(""), "StartLevel must wire top focus neighbor")
+
+	# Toggle seating/de-seating via number keys, including while all 3 seats are full
+	picker._input(_make_key_event(KEY_3))
+	assert_eq(picker.get_occupied_seat_count(), 3, "Pressing 3 must seat Juan into CarSeat3")
+	assert_eq((seats_hbox.get_node("CarSeat3/Label") as Label).text, "[3] Juan", "CarSeat3 must show [3] Juan")
+	assert_eq(picker.get_visible_cards().size(), 0, "All 3 cards must be hidden when all 3 are seated")
+
+	picker._input(_make_key_event(KEY_1))
+	assert_eq(picker.get_occupied_seat_count(), 2, "Pressing 1 while 3/3 full must de-seat Bob")
+	assert_eq((seats_hbox.get_node("CarSeat1/Label") as Label).text, "Nobody", "CarSeat1 must reset to Nobody after de-seating Bob")
+	assert_eq((picker._cards_by_name["Bob"] as PassengerCard).get_seat_button().text, "[1] Seat", "Bob card must keep [1] Seat after de-seating")
+	assert_eq((seats_hbox.get_node("CarSeat2/Label") as Label).text, "[2] Martha", "CarSeat2 must keep [2] Martha")
+	assert_eq((seats_hbox.get_node("CarSeat3/Label") as Label).text, "[3] Juan", "CarSeat3 must keep [3] Juan")
+
+	picker._input(_make_key_event(KEY_2))
+	assert_eq(picker.get_occupied_seat_count(), 1, "Pressing 2 must de-seat Martha")
+	assert_eq((seats_hbox.get_node("CarSeat2/Label") as Label).text, "Nobody", "CarSeat2 must reset to Nobody after de-seating Martha")
+	assert_eq((picker._cards_by_name["Martha"] as PassengerCard).get_seat_button().text, "[2] Seat", "Martha card must keep [2] Seat after de-seating")
+	assert_eq((seats_hbox.get_node("CarSeat3/Label") as Label).text, "[3] Juan", "CarSeat3 must keep [3] Juan")
+
+	picker._input(_make_key_event(KEY_2))
+	assert_eq(picker.get_occupied_seat_count(), 2, "Pressing 2 again must re-seat Martha")
+	assert_eq((seats_hbox.get_node("CarSeat1/Label") as Label).text, "[2] Martha", "Re-seated Martha must keep [2] Martha label in occupied seat")
+	assert_eq((picker._cards_by_name["Bob"] as PassengerCard).get_seat_button().text, "[1] Seat", "Bob card must still show [1] Seat")
+
+	picker._input(_make_key_event(KEY_4))
+	assert_eq(picker.get_occupied_seat_count(), 2, "Pressing out-of-range digit 4 must be a safe no-op")
 
 
 # ---------- 6. PassengerUnlocks Close Keys ----------

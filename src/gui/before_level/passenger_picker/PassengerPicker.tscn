@@ -140,7 +140,7 @@ offset_bottom = 23.0
 theme_override_colors/font_color = Color( 0.85, 0.88, 0.94, 0.85 )
 theme_override_fonts/font = ExtResource( 5 )
 theme_override_font_sizes/font_size = 15
-text = "[1-9] Seat · [Bksp] Unseat · [Arrows] Move"
+text = "[1-9] Seat/Unseat · [Bksp] Undo · [Arrows]"
 horizontal_alignment = 2
 
 [connection signal="pressed" from="Panel/MarginContainer/VBoxContainer/HBoxContainer2/BackToMain" to="." method="_on_back_to_main_pressed"]

@@ -63,6 +63,7 @@ func setup(passengers: Array[Passenger], target_level: Level, preselected_names:
         _pick_list.add_child(card)
         _cards_by_name[passenger.name] = card
         _ordered_cards.append(card)
+        card.set_hotkey_index(_ordered_cards.size() if _ordered_cards.size() <= 9 else 0)
         _wire_card_signals(card)
 
     for seat in _seats:
@@ -174,6 +175,12 @@ func _is_tutorial_open() -> bool:
     return tutorial != null and tutorial.visible
 
 
+func _play_click_sound() -> void:
+    var music := get_node_or_null("/root/MusicPlayer") if is_inside_tree() else null
+    if music != null and music.has_method("play_button_click"):
+        music.play_button_click()
+
+
 func _input(event: InputEvent) -> void:
     if not is_visible_in_tree() or _is_tutorial_open() or Engine.get_frames_drawn() <= _tutorial_closed_frame:
         return
@@ -186,7 +193,7 @@ func _input(event: InputEvent) -> void:
     var code := key_event.keycode
     if code == KEY_ESCAPE and not key_event.ctrl_pressed and not key_event.alt_pressed:
         get_viewport().set_input_as_handled()
-        MusicPlayer.play_button_click()
+        _play_click_sound()
         _on_back_to_main_pressed()
         return
 
@@ -199,7 +206,7 @@ func _input(event: InputEvent) -> void:
         or ((code == KEY_ENTER or code == KEY_KP_ENTER) and key_event.ctrl_pressed)):
         if get_occupied_seat_count() >= 1:
             get_viewport().set_input_as_handled()
-            MusicPlayer.play_button_click()
+            _play_click_sound()
             _on_start_level_pressed()
         return
 
@@ -210,7 +217,7 @@ func _input(event: InputEvent) -> void:
             if digit <= _seats.size():
                 _seats[digit - 1].remove_if_occupied()
         else:
-            _seat_visible_card_at(digit - 1)
+            _toggle_passenger_by_hotkey(digit)
 
 
 func _keycode_to_digit(code: Key) -> int:
@@ -221,13 +228,32 @@ func _keycode_to_digit(code: Key) -> int:
     return 0
 
 
-func _seat_visible_card_at(visible_idx: int) -> void:
+func _get_hotkey_for_passenger(passenger: Passenger) -> int:
+    if passenger == null:
+        return 0
+    var card := _cards_by_name.get(passenger.name) as PassengerCard
+    if card != null and card.hotkey_index >= 1:
+        return card.hotkey_index
+    var idx := _ordered_cards.find(card) if card != null else -1
+    if idx >= 0 and idx < 9:
+        return idx + 1
+    return 0
+
+
+func _toggle_passenger_by_hotkey(digit: int) -> void:
+    var idx := digit - 1
+    if idx < 0 or idx >= _ordered_cards.size():
+        return
+    var card := _ordered_cards[idx]
+    if not is_instance_valid(card) or card.passenger == null:
+        return
+    for seat in _seats:
+        if seat.is_occupied() and seat.assigned_passenger == card.passenger:
+            seat.remove_if_occupied()
+            return
     if get_occupied_seat_count() >= _seats.size():
         return
-    var visible_cards := get_visible_cards()
-    if visible_idx < 0 or visible_idx >= visible_cards.size():
-        return
-    visible_cards[visible_idx].select_passenger()
+    card.select_passenger()
 
 
 func _unseat_last_occupied() -> void:
@@ -239,9 +265,9 @@ func _unseat_last_occupied() -> void:
 func _seat_passenger(passenger: Passenger, play_sound: bool = true) -> bool:
     for seat in _seats:
         if not seat.is_occupied():
-            seat.assign_passenger(passenger)
+            seat.assign_passenger(passenger, _get_hotkey_for_passenger(passenger))
             if play_sound:
-                MusicPlayer.play_button_click()
+                _play_click_sound()
             _update_seat_state()
             return true
     return false
@@ -257,8 +283,13 @@ func _on_card_selected(passenger: Passenger) -> void:
             _level.add_passenger_to_player(passenger)
     _refresh_card_hotkeys_and_neighbors()
     _preview_seated_crew()
-    var focus_lost := is_inside_tree() and get_viewport().gui_get_focus_owner() == null
-    if had_focus or focus_lost:
+    var focus_owner := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+    var focus_invalid := (
+        focus_owner == null
+        or not focus_owner.is_visible_in_tree()
+        or (focus_owner is BaseButton and (focus_owner as BaseButton).disabled)
+    )
+    if is_inside_tree() and (had_focus or focus_invalid):
         call_deferred("_focus_after_card_seated")
 
 
@@ -278,7 +309,7 @@ func _focus_after_card_seated() -> void:
 
 func _on_seat_removed(passenger: Passenger, seat_name: String) -> void:
     var start_had_focus := _start_button != null and _start_button.has_focus()
-    MusicPlayer.play_button_click()
+    _play_click_sound()
     var card := _cards_by_name.get(passenger.name) as PassengerCard
     if card != null:
         card.show()
@@ -302,9 +333,14 @@ func _update_seat_state() -> void:
 
 
 func _refresh_card_hotkeys_and_neighbors() -> void:
+    for i in range(_ordered_cards.size()):
+        if is_instance_valid(_ordered_cards[i]):
+            _ordered_cards[i].set_hotkey_index(i + 1 if i < 9 else 0)
+    for seat in _seats:
+        if seat.is_occupied() and is_instance_valid(seat.assigned_passenger):
+            seat.set_hotkey_index(_get_hotkey_for_passenger(seat.assigned_passenger))
+
     var visible_cards := get_visible_cards()
-    for i in range(visible_cards.size()):
-        visible_cards[i].set_hotkey_index(i + 1)
 
     var seat_btns: Array[Control] = []
     for s in _seats:

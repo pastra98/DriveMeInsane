@@ -4,6 +4,7 @@ extends MarginContainer
 signal passenger_selected(passenger: Passenger)
 
 var passenger: Passenger
+var hotkey_index: int = 0
 
 @onready var add_button: Button = $Panel/TopVBox/AddToCar
 
@@ -29,8 +30,9 @@ func set_seat_button_disabled(disabled: bool) -> void:
 
 
 func set_hotkey_index(index: int) -> void:
-    if index >= 1 and index <= 9:
-        $Panel/TopVBox/AddToCar.text = "[%d] Seat" % index
+    hotkey_index = index if (index >= 1 and index <= 9) else 0
+    if hotkey_index >= 1:
+        $Panel/TopVBox/AddToCar.text = "[%d] Seat" % hotkey_index
     else:
         $Panel/TopVBox/AddToCar.text = "Seat"
 
