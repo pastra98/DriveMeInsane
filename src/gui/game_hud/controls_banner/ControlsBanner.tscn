@@ -4,10 +4,18 @@
 [ext_resource type="FontFile" path="res://gui/fonts/Pixellari.ttf" id="2"]
 
 [node name="ControlsBanner" type="PanelContainer"]
-offset_left = 250.0
-offset_top = 540.0
-offset_right = 870.0
-offset_bottom = 588.0
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -60.0
+offset_right = 280.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("1")
 

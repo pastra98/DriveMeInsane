@@ -191,18 +191,18 @@ func _input(event: InputEvent) -> void:
         return
 
     var code := key_event.keycode
-    if code == KEY_ESCAPE and not key_event.ctrl_pressed and not key_event.alt_pressed:
+    if code == KEY_ESCAPE and not key_event.ctrl_pressed and not key_event.alt_pressed and not key_event.meta_pressed:
         get_viewport().set_input_as_handled()
         _play_click_sound()
         _on_back_to_main_pressed()
         return
 
-    if code == KEY_BACKSPACE and not key_event.ctrl_pressed and not key_event.alt_pressed:
+    if code == KEY_BACKSPACE and not key_event.ctrl_pressed and not key_event.alt_pressed and not key_event.meta_pressed:
         get_viewport().set_input_as_handled()
         _unseat_last_occupied()
         return
 
-    if ((code == KEY_S and not key_event.ctrl_pressed and not key_event.alt_pressed and not key_event.shift_pressed)
+    if ((code == KEY_S and not key_event.ctrl_pressed and not key_event.alt_pressed and not key_event.meta_pressed and not key_event.shift_pressed)
         or ((code == KEY_ENTER or code == KEY_KP_ENTER) and key_event.ctrl_pressed)):
         if get_occupied_seat_count() >= 1:
             get_viewport().set_input_as_handled()
@@ -210,14 +210,32 @@ func _input(event: InputEvent) -> void:
             _on_start_level_pressed()
         return
 
-    var digit := _keycode_to_digit(code)
-    if digit >= 1 and digit <= 9 and not key_event.ctrl_pressed and not key_event.alt_pressed:
+    if key_event.ctrl_pressed or key_event.alt_pressed or key_event.meta_pressed:
+        return
+
+    var digit := _extract_digit_from_key_event(key_event)
+    if digit >= 1 and digit <= 9:
         get_viewport().set_input_as_handled()
         if key_event.shift_pressed:
             if digit <= _seats.size():
                 _seats[digit - 1].remove_if_occupied()
         else:
             _toggle_passenger_by_hotkey(digit)
+
+
+func _extract_digit_from_key_event(key_event: InputEventKey) -> int:
+    var digit := _keycode_to_digit(key_event.keycode)
+    if digit >= 1:
+        return digit
+    digit = _keycode_to_digit(key_event.physical_keycode)
+    if digit >= 1:
+        return digit
+    digit = _keycode_to_digit(key_event.key_label)
+    if digit >= 1:
+        return digit
+    if key_event.unicode >= 49 and key_event.unicode <= 57:
+        return key_event.unicode - 48
+    return 0
 
 
 func _keycode_to_digit(code: Key) -> int:

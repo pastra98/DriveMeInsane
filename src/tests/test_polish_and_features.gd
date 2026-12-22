@@ -879,7 +879,7 @@ func test_pause_menu_controls_banner_and_anger_ui() -> void:
 	var pm_cb := pm_stub.get_node_or_null("ControlsBanner") as Control
 	assert_true(pm_cb != null, "PauseMenu must embed ControlsBanner")
 	assert_eq(pm_cb.process_mode, Node.PROCESS_MODE_INHERIT, "PauseMenu/ControlsBanner must inherit PROCESS_MODE_ALWAYS from PauseMenu")
-	assert_true(pm_cb.offset_top >= 500.0, "PauseMenu ControlsBanner must sit at bottom of screen")
+	assert_true(pm_cb.anchor_left == 0.5 and pm_cb.anchor_right == 0.5 and pm_cb.anchor_top == 1.0 and pm_cb.anchor_bottom == 1.0 and pm_cb.offset_top < 0.0 and pm_cb.offset_bottom <= 0.0, "PauseMenu ControlsBanner must sit at bottom center of screen")
 
 	var pm_script := load("res://gui/game_hud/pause_menu/pause_menu.gd") as GDScript
 	var pm_src := pm_script.source_code

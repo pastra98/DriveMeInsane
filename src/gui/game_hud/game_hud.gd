@@ -106,6 +106,23 @@ func _is_any_tutorial_open() -> bool:
     return false
 
 
+func _is_pause_event(event: InputEvent) -> bool:
+    if event == null or not event.is_pressed() or event.is_echo():
+        return false
+    if event is InputEventWithModifiers:
+        var mod_event := event as InputEventWithModifiers
+        if mod_event.ctrl_pressed or mod_event.alt_pressed or mod_event.meta_pressed:
+            return false
+    if event.is_action_pressed("ui_pause", false, true):
+        return true
+    if event is InputEventKey:
+        var key_event := event as InputEventKey
+        for code in [key_event.keycode, key_event.physical_keycode, key_event.key_label]:
+            if code == KEY_ESCAPE or code == KEY_P or code == KEY_PAUSE:
+                return true
+    return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
     if not is_visible_in_tree():
         return
@@ -115,7 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
         return
     if not is_instance_valid(_player) or _player.health <= 0.0:
         return
-    if event.is_action_pressed("ui_pause") and not event.is_echo():
+    if _is_pause_event(event):
         get_viewport().set_input_as_handled()
         _pause_menu.open_pause()
 
